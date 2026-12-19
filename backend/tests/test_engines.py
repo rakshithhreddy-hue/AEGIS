@@ -8,8 +8,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from PIL import Image
-
 from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root, sanitize_filename
 from aegis.engines.anomaly import AnomalyModelError, PaDiMLiteDetector, PatchCoreLiteDetector
@@ -18,6 +16,7 @@ from aegis.engines.ingestion import IngestionError, decode_and_validate_image
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 from aegis.engines.quality import assess_image_quality
 from aegis.engines.spatial import generate_spatial_evidence
+from PIL import Image
 
 
 def _make_surface_image(
