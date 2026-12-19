@@ -1,4 +1,10 @@
-import type { HardwareInfo, InspectionItem, ModelItem } from "./types";
+import type {
+  BenchmarkRunItem,
+  DatasetItem,
+  HardwareInfo,
+  InspectionItem,
+  ModelItem,
+} from "./types";
 
 const BASE = "/api/v1";
 
@@ -38,4 +44,33 @@ export const api = {
     fetch(`${BASE}/inspections?limit=${limit}`).then(parseJson<InspectionItem[]>),
   createInspection: (form: FormData) =>
     fetch(`${BASE}/inspections`, { method: "POST", body: form }).then(parseJson<InspectionItem>),
+
+  listDatasets: () => fetch(`${BASE}/datasets`).then(parseJson<DatasetItem[]>),
+  registerDataset: (body: {
+    name: string;
+    version: string;
+    license_name: string;
+    rel_path: string;
+  }) =>
+    fetch(`${BASE}/datasets/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then(parseJson<DatasetItem>),
+
+  listBenchmarks: () => fetch(`${BASE}/benchmarks`).then(parseJson<BenchmarkRunItem[]>),
+  evaluateBenchmark: (body: {
+    name: string;
+    model_id?: string | null;
+    dataset_id?: string | null;
+    labels: number[];
+    scores: number[];
+    threshold?: number | null;
+    calibration_method?: string | null;
+  }) =>
+    fetch(`${BASE}/benchmarks/evaluate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then(parseJson<BenchmarkRunItem>),
 };

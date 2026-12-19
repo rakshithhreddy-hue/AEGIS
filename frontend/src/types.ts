@@ -94,3 +94,36 @@ export interface HardwareInfo {
   low_memory_mode: boolean;
   aegis_root: string;
 }
+
+export interface DatasetItem {
+  id: string;
+  name: string;
+  version: string;
+  license_name: string;
+  root_rel_path: string;
+  manifest_rel_path: string;
+  total_items: number;
+  duplicate_count: number;
+  leakage_hash_count: number;
+  created_at: string;
+}
+
+export interface BenchmarkRunItem {
+  id: string;
+  name: string;
+  model_id: string | null;
+  dataset_id: string | null;
+  threshold_used: number;
+  calibration_method: string;
+  auroc: number | null;
+  average_precision: number | null;
+  precision: number;
+  recall: number;
+  f1: number;
+  fpr: number;
+  fnr: number;
+  sample_count: number;
+  mean_latency_ms: number | null;
+  metrics: Record<string, unknown>;
+  created_at: string;
+}

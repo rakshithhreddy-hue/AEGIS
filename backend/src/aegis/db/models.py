@@ -92,3 +92,48 @@ class InspectionRecord(Base):
     report_rel_path: Mapped[str] = mapped_column(Text, default="")
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class DatasetRecord(Base):
+    """Registered dataset with SHA-256 manifest, duplicate count, and leakage status."""
+
+    __tablename__ = "datasets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    version: Mapped[str] = mapped_column(String(32), default="1.0.0")
+    license_name: Mapped[str] = mapped_column(String(80), default="custom")
+    root_rel_path: Mapped[str] = mapped_column(Text, nullable=False)
+    manifest_rel_path: Mapped[str] = mapped_column(Text, default="")
+    total_items: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0)
+    leakage_hash_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class BenchmarkRunRecord(Base):
+    """Persisted model evaluation / benchmark run on labeled scores."""
+
+    __tablename__ = "benchmark_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    model_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("reference_models.id", ondelete="SET NULL"), nullable=True
+    )
+    dataset_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True
+    )
+    threshold_used: Mapped[float] = mapped_column(Float, nullable=False)
+    calibration_method: Mapped[str] = mapped_column(String(32), default="none")
+    auroc: Mapped[float | None] = mapped_column(Float, nullable=True)
+    average_precision: Mapped[float | None] = mapped_column(Float, nullable=True)
+    precision: Mapped[float] = mapped_column(Float, default=0.0)
+    recall: Mapped[float] = mapped_column(Float, default=0.0)
+    f1: Mapped[float] = mapped_column(Float, default=0.0)
+    fpr: Mapped[float] = mapped_column(Float, default=0.0)
+    fnr: Mapped[float] = mapped_column(Float, default=0.0)
+    sample_count: Mapped[int] = mapped_column(Integer, default=0)
+    mean_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    metrics_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

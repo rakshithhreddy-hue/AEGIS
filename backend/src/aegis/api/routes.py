@@ -13,11 +13,26 @@ from aegis import __version__
 from aegis.core.config import get_settings
 from aegis.core.hardware import probe_hardware
 from aegis.core.paths import ensure_within_root
-from aegis.db.models import InspectionRecord, ReferenceModelRecord
+from aegis.db.models import (
+    BenchmarkRunRecord,
+    DatasetRecord,
+    InspectionRecord,
+    ReferenceModelRecord,
+)
 from aegis.db.session import get_db
 from aegis.engines.anomaly import AnomalyModelError
+from aegis.engines.datasets import build_dataset_manifest, save_manifest
+from aegis.engines.evaluation import evaluate_predictions, select_validation_threshold
 from aegis.engines.ingestion import IngestionError
-from aegis.schemas import InspectionOut, ModelOut, ThresholdUpdateIn
+from aegis.schemas import (
+    BenchmarkEvaluateIn,
+    BenchmarkRunOut,
+    DatasetOut,
+    DatasetRegisterIn,
+    InspectionOut,
+    ModelOut,
+    ThresholdUpdateIn,
+)
 from aegis.services.inspection import run_inspection
 from aegis.services.models import model_cache, train_reference_model
 
@@ -281,3 +296,159 @@ def get_inspection_artifact(inspection_id: str, kind: str, db: Session = Depends
     if not resolved.exists():
         raise HTTPException(status_code=404, detail="Artifact file missing on disk.")
     return FileResponse(resolved, media_type=media_type, filename=resolved.name)
+
+
+# --- Dataset Laboratory Endpoints ---
+
+
+def _serialize_dataset(rec: DatasetRecord) -> DatasetOut:
+    return DatasetOut(
+        id=rec.id,
+        name=rec.name,
+        version=rec.version,
+        license_name=rec.license_name,
+        root_rel_path=rec.root_rel_path,
+        manifest_rel_path=rec.manifest_rel_path,
+        total_items=rec.total_items,
+        duplicate_count=rec.duplicate_count,
+        leakage_hash_count=rec.leakage_hash_count,
+        created_at=rec.created_at,
+    )
+
+
+@router.get("/datasets", response_model=list[DatasetOut])
+def list_datasets(db: Session = Depends(get_db)) -> list[DatasetOut]:
+    rows = db.query(DatasetRecord).order_by(DatasetRecord.created_at.desc()).all()
+    return [_serialize_dataset(r) for r in rows]
+
+
+@router.post("/datasets/register", response_model=DatasetOut, status_code=status.HTTP_201_CREATED)
+def register_dataset(body: DatasetRegisterIn, db: Session = Depends(get_db)) -> DatasetOut:
+    settings = get_settings()
+    try:
+        datasets_root = ensure_within_root(settings.data_dir / "datasets", root=settings.root)
+        ds_dir = ensure_within_root(datasets_root / body.rel_path, root=datasets_root)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not ds_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Dataset directory not found: {body.rel_path}")
+
+    manifest = build_dataset_manifest(
+        ds_dir,
+        name=body.name,
+        version=body.version,
+        license_name=body.license_name,
+        aegis_root=settings.root,
+    )
+    rec = DatasetRecord(
+        name=body.name,
+        version=body.version,
+        license_name=body.license_name,
+        root_rel_path=ds_dir.relative_to(settings.data_dir).as_posix(),
+        total_items=len(manifest.items),
+        duplicate_count=len(manifest.duplicates),
+        leakage_hash_count=len(manifest.split_leakage),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+
+    manifest_path = save_manifest(
+        manifest,
+        settings.reports_dir / f"dataset_{rec.id}_manifest.json",
+        aegis_root=settings.root,
+    )
+    rec.manifest_rel_path = manifest_path.relative_to(settings.data_dir).as_posix()
+    db.commit()
+    db.refresh(rec)
+    return _serialize_dataset(rec)
+
+
+# --- Benchmark Laboratory Endpoints ---
+
+
+def _serialize_benchmark(rec: BenchmarkRunRecord) -> BenchmarkRunOut:
+    return BenchmarkRunOut(
+        id=rec.id,
+        name=rec.name,
+        model_id=rec.model_id,
+        dataset_id=rec.dataset_id,
+        threshold_used=rec.threshold_used,
+        calibration_method=rec.calibration_method,
+        auroc=rec.auroc,
+        average_precision=rec.average_precision,
+        precision=rec.precision,
+        recall=rec.recall,
+        f1=rec.f1,
+        fpr=rec.fpr,
+        fnr=rec.fnr,
+        sample_count=rec.sample_count,
+        mean_latency_ms=rec.mean_latency_ms,
+        metrics=json.loads(rec.metrics_json or "{}"),
+        created_at=rec.created_at,
+    )
+
+
+@router.get("/benchmarks", response_model=list[BenchmarkRunOut])
+def list_benchmarks(db: Session = Depends(get_db)) -> list[BenchmarkRunOut]:
+    rows = db.query(BenchmarkRunRecord).order_by(BenchmarkRunRecord.created_at.desc()).all()
+    return [_serialize_benchmark(r) for r in rows]
+
+
+@router.post("/benchmarks/evaluate", response_model=BenchmarkRunOut, status_code=status.HTTP_201_CREATED)
+def run_benchmark_evaluation(body: BenchmarkEvaluateIn, db: Session = Depends(get_db)) -> BenchmarkRunOut:
+    if len(body.labels) != len(body.scores):
+        raise HTTPException(status_code=400, detail="labels and scores must have the same length.")
+
+    cal_info: dict[str, Any] = {}
+    cal_method = "none"
+    threshold = body.threshold
+
+    if body.calibration_method:
+        try:
+            cal_info = select_validation_threshold(
+                body.labels, body.scores, method=body.calibration_method
+            )
+            threshold = float(cal_info["threshold"])
+            cal_method = cal_info["method"]
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if threshold is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either an explicit 'threshold' or a 'calibration_method' ('youden' or 'f1').",
+        )
+
+    try:
+        ev = evaluate_predictions(
+            labels=body.labels,
+            scores=body.scores,
+            threshold=threshold,
+            latencies_ms=body.latencies_ms,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    payload = {**ev.to_dict(), "calibration": cal_info}
+    rec = BenchmarkRunRecord(
+        name=body.name,
+        model_id=body.model_id,
+        dataset_id=body.dataset_id,
+        threshold_used=ev.threshold,
+        calibration_method=cal_method,
+        auroc=ev.auroc,
+        average_precision=ev.average_precision,
+        precision=ev.precision,
+        recall=ev.recall,
+        f1=ev.f1,
+        fpr=ev.fpr,
+        fnr=ev.fnr,
+        sample_count=ev.sample_count,
+        mean_latency_ms=ev.mean_latency_ms,
+        metrics_json=json.dumps(payload),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return _serialize_benchmark(rec)

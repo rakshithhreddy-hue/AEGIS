@@ -101,3 +101,53 @@ def test_full_api_workflow_train_inspect_artifacts(client: TestClient):
         files={"file": ("bad.png", b"not-an-image", "image/png")},
     )
     assert bad.status_code == 400
+
+
+def test_dataset_and_benchmark_api_endpoints(client: TestClient, tmp_path: Path):
+    # Create a small dataset folder inside tmp_path/data/datasets/mini_ds
+    ds_dir = tmp_path / "data" / "datasets" / "mini_ds"
+    (ds_dir / "train" / "normal").mkdir(parents=True)
+    (ds_dir / "test" / "anomaly").mkdir(parents=True)
+    (ds_dir / "train" / "normal" / "n1.png").write_bytes(_make_png_bytes(1))
+    (ds_dir / "test" / "anomaly" / "a1.png").write_bytes(_make_png_bytes(2, defect=True))
+
+    reg = client.post(
+        "/api/v1/datasets/register",
+        json={"name": "mini_ds", "version": "1.0.0", "license_name": "synthetic", "rel_path": "mini_ds"},
+    )
+    assert reg.status_code == 201, reg.text
+    ds = reg.json()
+    assert ds["total_items"] == 2
+    assert ds["leakage_hash_count"] == 0
+
+    ls = client.get("/api/v1/datasets")
+    assert ls.status_code == 200
+    assert len(ls.json()) == 1
+
+    # Path traversal blocked
+    bad_ds = client.post(
+        "/api/v1/datasets/register",
+        json={"name": "escape", "rel_path": "../../outside"},
+    )
+    assert bad_ds.status_code == 400
+
+    # Benchmark evaluation + Youden calibration
+    ev = client.post(
+        "/api/v1/benchmarks/evaluate",
+        json={
+            "name": "Baseline Eval",
+            "dataset_id": ds["id"],
+            "labels": [0, 0, 1, 1],
+            "scores": [0.2, 0.4, 1.3, 1.8],
+            "calibration_method": "youden",
+        },
+    )
+    assert ev.status_code == 201, ev.text
+    b = ev.json()
+    assert b["auroc"] == 1.0
+    assert b["f1"] == 1.0
+    assert b["calibration_method"] == "youden_j"
+
+    bl = client.get("/api/v1/benchmarks")
+    assert bl.status_code == 200
+    assert len(bl.json()) == 1

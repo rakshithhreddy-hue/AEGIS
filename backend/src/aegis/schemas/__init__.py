@@ -72,3 +72,54 @@ class InspectionOut(BaseModel):
 
 class ThresholdUpdateIn(BaseModel):
     threshold: float = Field(..., gt=0.0, description="New uncalibrated decision threshold.")
+
+
+class DatasetRegisterIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    version: str = Field("1.0.0", max_length=32)
+    license_name: str = Field("custom", max_length=80)
+    rel_path: str = Field(..., description="Relative path inside AEGIS data/datasets directory.")
+
+
+class DatasetOut(BaseModel):
+    id: str
+    name: str
+    version: str
+    license_name: str
+    root_rel_path: str
+    manifest_rel_path: str
+    total_items: int
+    duplicate_count: int
+    leakage_hash_count: int
+    created_at: datetime
+
+
+class BenchmarkEvaluateIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    model_id: str | None = None
+    dataset_id: str | None = None
+    labels: list[int] = Field(..., min_length=1)
+    scores: list[float] = Field(..., min_length=1)
+    threshold: float | None = None
+    calibration_method: str | None = Field(None, description="Optional: 'youden' or 'f1' (validation only).")
+    latencies_ms: list[float] | None = None
+
+
+class BenchmarkRunOut(BaseModel):
+    id: str
+    name: str
+    model_id: str | None
+    dataset_id: str | None
+    threshold_used: float
+    calibration_method: str
+    auroc: float | None
+    average_precision: float | None
+    precision: float
+    recall: float
+    f1: float
+    fpr: float
+    fnr: float
+    sample_count: int
+    mean_latency_ms: float | None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
