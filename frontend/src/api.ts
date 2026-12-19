@@ -1,6 +1,9 @@
 import type {
+  BatchJobItem,
   BenchmarkRunItem,
   DatasetItem,
+  DatasetManifest,
+  ExtractorInfo,
   HardwareInfo,
   InspectionItem,
   ModelItem,
@@ -28,9 +31,27 @@ export const api = {
   unloadModel: () =>
     fetch(`${BASE}/system/unload-model`, { method: "POST" }).then(parseJson<{ status: string }>),
 
+  listExtractors: () => fetch(`${BASE}/models/extractors`).then(parseJson<ExtractorInfo[]>),
   listModels: () => fetch(`${BASE}/models`).then(parseJson<ModelItem[]>),
+  createDraftModel: (body: {
+    name: string;
+    description: string;
+    algorithm: string;
+    feature_extractor: string;
+    image_size: number;
+    grid_size: number;
+  }) =>
+    fetch(`${BASE}/models`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then(parseJson<ModelItem>),
+  fitModel: (id: string, form: FormData) =>
+    fetch(`${BASE}/models/${id}/fit`, { method: "POST", body: form }).then(parseJson<ModelItem>),
   trainModel: (form: FormData) =>
     fetch(`${BASE}/models/train`, { method: "POST", body: form }).then(parseJson<ModelItem>),
+  activateModel: (id: string) =>
+    fetch(`${BASE}/models/${id}/activate`, { method: "POST" }).then(parseJson<ModelItem>),
   updateThreshold: (id: string, threshold: number) =>
     fetch(`${BASE}/models/${id}/threshold`, {
       method: "PATCH",
@@ -40,10 +61,29 @@ export const api = {
   deleteModel: (id: string) =>
     fetch(`${BASE}/models/${id}`, { method: "DELETE" }).then(parseJson<{ status: string }>),
 
-  listInspections: (limit = 50) =>
-    fetch(`${BASE}/inspections?limit=${limit}`).then(parseJson<InspectionItem[]>),
+  listInspections: (limit = 50, reliabilityState?: string) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (reliabilityState) q.set("reliability_state", reliabilityState);
+    return fetch(`${BASE}/inspections?${q.toString()}`).then(parseJson<InspectionItem[]>);
+  },
+  getInspection: (id: string) =>
+    fetch(`${BASE}/inspections/${id}`).then(parseJson<InspectionItem>),
   createInspection: (form: FormData) =>
     fetch(`${BASE}/inspections`, { method: "POST", body: form }).then(parseJson<InspectionItem>),
+  saveReview: (id: string, body: { human_decision: string; review_notes: string }) =>
+    fetch(`${BASE}/inspections/${id}/review`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then(parseJson<InspectionItem>),
+
+  listBatches: () => fetch(`${BASE}/batches`).then(parseJson<BatchJobItem[]>),
+  getBatch: (id: string) => fetch(`${BASE}/batches/${id}`).then(parseJson<BatchJobItem>),
+  createBatch: (form: FormData) =>
+    fetch(`${BASE}/batches`, { method: "POST", body: form }).then(parseJson<BatchJobItem>),
+  cancelBatch: (id: string) =>
+    fetch(`${BASE}/batches/${id}/cancel`, { method: "POST" }).then(parseJson<BatchJobItem>),
+  batchExportUrl: (id: string, fmt: "json" | "csv") => `${BASE}/batches/${id}/export/${fmt}`,
 
   listDatasets: () => fetch(`${BASE}/datasets`).then(parseJson<DatasetItem[]>),
   registerDataset: (body: {
@@ -57,6 +97,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(parseJson<DatasetItem>),
+  getDatasetManifest: (id: string) =>
+    fetch(`${BASE}/datasets/${id}/manifest`).then(parseJson<DatasetManifest>),
+  deleteDataset: (id: string) =>
+    fetch(`${BASE}/datasets/${id}`, { method: "DELETE" }).then(parseJson<{ status: string }>),
 
   listBenchmarks: () => fetch(`${BASE}/benchmarks`).then(parseJson<BenchmarkRunItem[]>),
   evaluateBenchmark: (body: {
@@ -73,4 +117,18 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(parseJson<BenchmarkRunItem>),
+  runDatasetBenchmark: (body: {
+    name: string;
+    model_id: string;
+    dataset_id: string;
+    split: "val" | "test";
+    calibration_method?: "youden" | "f1" | null;
+  }) =>
+    fetch(`${BASE}/benchmarks/run-dataset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).then(parseJson<BenchmarkRunItem>),
+  deleteBenchmark: (id: string) =>
+    fetch(`${BASE}/benchmarks/${id}`, { method: "DELETE" }).then(parseJson<{ status: string }>),
 };

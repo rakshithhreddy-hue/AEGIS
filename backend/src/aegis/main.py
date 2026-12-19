@@ -10,13 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from aegis import __version__
 from aegis.api.routes import router
 from aegis.core.config import get_settings
-from aegis.db.session import init_db
+from aegis.db.session import get_session_factory, init_db
+from aegis.services.batch import recover_interrupted_batches
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
-    # Ensure runtime directories exist inside authorised root.
     _ = (
         settings.uploads_dir,
         settings.derived_dir,
@@ -27,6 +27,12 @@ async def lifespan(_app: FastAPI):
         settings.logs_dir,
     )
     init_db()
+    # Recover any batch jobs stranded by an unexpected server restart.
+    db = get_session_factory()()
+    try:
+        recover_interrupted_batches(db)
+    finally:
+        db.close()
     yield
 
 
@@ -35,7 +41,9 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="AEGIS — Spatial Intelligence API",
         version=__version__,
-        description="Local-first industrial static-image visual anomaly detection and localisation platform.",
+        description=(
+            "Local-first industrial static-image visual anomaly detection and localisation platform."
+        ),
         lifespan=lifespan,
     )
     app.add_middleware(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from aegis.core.config import get_settings
@@ -34,15 +34,43 @@ def get_engine():
     return _engine
 
 
+def _apply_safe_column_migrations(engine) -> None:
+    """Add newly introduced columns to existing local SQLite tables without data loss."""
+    migrations = {
+        "reference_models": [
+            ("is_active", "BOOLEAN DEFAULT 0"),
+            ("artifact_sha256", "VARCHAR(64) DEFAULT ''"),
+        ],
+        "inspections": [
+            ("reliability_state", "VARCHAR(32) DEFAULT 'normal'"),
+            ("human_decision", "VARCHAR(32) DEFAULT ''"),
+            ("review_notes", "TEXT DEFAULT ''"),
+        ],
+    }
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table_name, cols in migrations.items():
+            if table_name not in existing_tables:
+                continue
+            existing_cols = {c["name"] for c in inspector.get_columns(table_name)}
+            for col_name, col_def in cols:
+                if col_name not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}"))
+
+
 def init_db() -> None:
     engine = get_engine()
     Base.metadata.create_all(bind=engine)
+    _apply_safe_column_migrations(engine)
 
 
 def get_session_factory():
     global _SessionLocal
     if _SessionLocal is None:
-        _SessionLocal = sessionmaker(bind=get_engine(), autoflush=False, autocommit=False, expire_on_commit=False)
+        _SessionLocal = sessionmaker(
+            bind=get_engine(), autoflush=False, autocommit=False, expire_on_commit=False
+        )
     return _SessionLocal
 
 

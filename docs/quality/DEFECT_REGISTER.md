@@ -1,0 +1,12 @@
+# AEGIS — Defect Register
+
+| ID | Area | Severity | Description | Resolution / Status |
+|---|---|---|---|---|
+| DEF-001 | `backend/src/aegis/services/inspection.py` | Medium | `run_inspection()` evaluated quality-gate abstention before verifying that a requested `model_id` exists and has `status == "ready"`. A low-contrast image with an untrained model returned HTTP `201 abstained` instead of HTTP `409`. | **FIXED** — Validated model existence (`404`) and readiness (`409`) before quality-gate abstention. Verified by `test_model_lifecycle_integrity_and_review`. |
+| DEF-002 | `backend/tests/test_lifecycle_batch_and_neural.py` | Low | Synthetic `_make_png(seed)` produced luminance `std=8.8 < 10.0`, causing valid test images to fail the quality gate unpredictably and masking untrained-model / SHA-256 tamper assertions. | **FIXED** — Increased synthetic row contrast variation from `8` to `14` so normal test images reliably pass the quality gate. Verified by `pytest backend/tests -v`. |
+| DEF-003 | `backend/src/aegis/engines/features.py:226` | Low | Bare `except Exception: pass` during CUDA cache cleanup violated Ruff `S110`. | **FIXED** — Replaced with `logger.debug("Skipping CUDA cache cleanup: %s", exc)`. Verified by `ruff check`. |
+| DEF-004 | `backend/src/aegis/api/routes.py` | Low | `run_benchmark_on_dataset` ran inference over all split images before rejecting `calibration_method` on the held-out `test` split. | **FIXED** — Moved the `split != "val"` guard before reading the manifest and running inference. Verified by `test_real_dataset_benchmark_and_manifest`. |
+| DEF-005 | `backend/tests/*.py` | Info | 4 unsorted import blocks flagged by Ruff `I001`. | **FIXED** — Resolved via `ruff check --fix`. |
+| DEF-006 | `backend/src/aegis/engines/features.py` | Open | Pretrained weights for `resnet18_v1` and `mobilenet_v3_small_v1` are not yet cached in `.cache/torch` or tested in live image inference. | **OPEN** — Deferred beyond recovery scope; `multiscale_texture_v1` remains the verified lightweight baseline. |
+| DEF-007 | `frontend/` | Open | 7-tab UI passes TypeScript type-check and Vite production build, but has not yet been exercised in a live browser E2E run (Playwright). | **OPEN** — Scheduled as the exact next development task. |
+| DEF-008 | `backend/venv` (test warnings) | Info | Starlette emits `StarletteDeprecationWarning` for `httpx` with `TestClient`. | **OPEN (non-blocking)** — Tracked for future dependency upgrade. |

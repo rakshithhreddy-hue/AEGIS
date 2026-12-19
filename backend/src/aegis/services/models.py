@@ -1,10 +1,12 @@
-"""Model training, lazy loading, caching, and artifact management service."""
+"""Model lifecycle, training, artifact integrity verification, and lazy caching service."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -13,9 +15,21 @@ from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import ReferenceModelRecord
 from aegis.engines.anomaly import AnomalyModelError, BaseAnomalyDetector, create_detector
-from aegis.engines.features import get_feature_extractor
+from aegis.engines.features import (
+    feature_cache_status,
+    get_feature_extractor,
+    unload_feature_extractors,
+)
 from aegis.engines.ingestion import decode_and_validate_image
 from aegis.engines.preprocessing import preprocess_image
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 class ModelCache:
@@ -32,7 +46,18 @@ class ModelCache:
         with self._lock:
             if self._cached_id == record.id and self._cached_model is not None:
                 return self._cached_model
-            artifact = ensure_within_root(settings.data_dir / record.artifact_path, root=settings.root)
+            artifact = ensure_within_root(
+                settings.data_dir / record.artifact_path, root=settings.root
+            )
+            if not artifact.exists():
+                raise AnomalyModelError(f"Model artifact missing for '{record.name}'.")
+            # Integrity verification before deserialising pickle artifact.
+            if record.artifact_sha256:
+                actual = _sha256_file(artifact)
+                if actual != record.artifact_sha256:
+                    raise AnomalyModelError(
+                        f"Model artifact integrity mismatch for '{record.name}' — load blocked."
+                    )
             loaded = BaseAnomalyDetector.load(artifact)
             self._cached_id = record.id
             self._cached_model = loaded
@@ -43,13 +68,119 @@ class ModelCache:
             if model_id is None or self._cached_id == model_id:
                 self._cached_id = None
                 self._cached_model = None
+        if model_id is None:
+            unload_feature_extractors()
 
     def status(self) -> dict[str, Any]:
         with self._lock:
-            return {"loaded_model_id": self._cached_id}
+            return {
+                "loaded_model_id": self._cached_id,
+                **feature_cache_status(),
+            }
 
 
 model_cache = ModelCache()
+
+
+def create_draft_model(
+    db: Session,
+    name: str,
+    description: str,
+    algorithm: str,
+    feature_extractor_name: str,
+    image_size: int,
+    grid_size: int = 16,
+) -> ReferenceModelRecord:
+    """Register an untrained model record before fitting on normal references."""
+    if algorithm not in ("padim_lite", "patchcore_lite"):
+        raise ValueError(
+            f"Unsupported algorithm '{algorithm}'. Supported: padim_lite, patchcore_lite."
+        )
+    # Validate extractor name early
+    _ = get_feature_extractor(feature_extractor_name, grid_size=grid_size)
+    record = ReferenceModelRecord(
+        name=name.strip(),
+        description=description.strip(),
+        algorithm=algorithm,
+        feature_extractor=feature_extractor_name,
+        image_size=image_size,
+        status="untrained",
+        is_active=False,
+        config_json=json.dumps(
+            {
+                "grid_size": grid_size,
+                "image_size": image_size,
+                "feature_extractor": feature_extractor_name,
+            }
+        ),
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+def fit_existing_model(
+    db: Session,
+    settings: Settings,
+    record: ReferenceModelRecord,
+    files: list[tuple[str, bytes]],
+    detector_config: dict[str, Any] | None = None,
+) -> ReferenceModelRecord:
+    """Fit a registered model record on validated normal-reference images."""
+    min_refs = 2 if record.algorithm == "padim_lite" else 1
+    if len(files) < min_refs:
+        raise AnomalyModelError(
+            f"Algorithm '{record.algorithm}' requires at least {min_refs} normal reference "
+            f"image(s), got {len(files)}."
+        )
+    cfg = json.loads(record.config_json or "{}")
+    grid_size = int(cfg.get("grid_size", 16))
+
+    t0 = time.perf_counter()
+    try:
+        extractor = get_feature_extractor(record.feature_extractor, grid_size=grid_size)
+        feature_tensors = []
+        for fname, raw in files:
+            _, rgb = decode_and_validate_image(raw, fname, settings)
+            letterboxed, _ = preprocess_image(rgb, target_size=record.image_size)
+            feature_tensors.append(extractor.extract(letterboxed))
+
+        detector = create_detector(record.algorithm, detector_config)
+        metrics = detector.fit(feature_tensors)
+        fit_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        metrics["fit_time_ms"] = fit_ms
+        metrics["grid_size"] = grid_size
+        metrics["feature_dim"] = extractor.feature_dim
+        metrics["extractor_device"] = getattr(extractor, "device", "cpu")
+
+        artifact_path = ensure_within_root(
+            settings.models_dir / f"{record.id}.pkl", root=settings.root
+        )
+        detector.save(artifact_path)
+        digest = _sha256_file(artifact_path)
+
+        record.status = "ready"
+        record.artifact_path = artifact_path.relative_to(settings.data_dir).as_posix()
+        record.artifact_sha256 = digest
+        record.reference_count = len(feature_tensors)
+        record.threshold = detector.threshold
+        record.score_mean = detector.score_mean
+        record.score_std = detector.score_std
+        record.score_max = detector.score_max
+        record.score_is_calibrated = False
+        record.error_message = ""
+        record.metrics_json = json.dumps(metrics)
+        db.commit()
+        db.refresh(record)
+        model_cache.invalidate(record.id)
+        return record
+    except Exception as exc:
+        record.status = "failed"
+        record.error_message = str(exc)
+        db.commit()
+        db.refresh(record)
+        raise
 
 
 def train_reference_model(
@@ -64,70 +195,36 @@ def train_reference_model(
     grid_size: int = 16,
     detector_config: dict[str, Any] | None = None,
 ) -> ReferenceModelRecord:
-    """Validate normal reference images, extract features, fit detector, and persist artifact."""
+    """One-shot create + fit normal-reference model."""
     min_refs = 2 if algorithm == "padim_lite" else 1
     if len(files) < min_refs:
         raise AnomalyModelError(
-            f"Algorithm '{algorithm}' requires at least {min_refs} normal reference image(s), got {len(files)}."
+            f"Algorithm '{algorithm}' requires at least {min_refs} normal reference image(s), "
+            f"got {len(files)}."
         )
-
-    record = ReferenceModelRecord(
-        name=name.strip(),
-        description=description.strip(),
+    record = create_draft_model(
+        db=db,
+        name=name,
+        description=description,
         algorithm=algorithm,
-        feature_extractor=feature_extractor_name,
+        feature_extractor_name=feature_extractor_name,
         image_size=image_size,
-        status="untrained",
-        config_json=json.dumps(
-            {
-                "grid_size": grid_size,
-                "image_size": image_size,
-                "feature_extractor": feature_extractor_name,
-                **(detector_config or {}),
-            }
-        ),
+        grid_size=grid_size,
     )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+    return fit_existing_model(db, settings, record, files, detector_config=detector_config)
 
-    t0 = time.perf_counter()
-    try:
-        extractor = get_feature_extractor(feature_extractor_name, grid_size=grid_size)
-        feature_tensors = []
-        for fname, raw in files:
-            _, rgb = decode_and_validate_image(raw, fname, settings)
-            letterboxed, _ = preprocess_image(rgb, target_size=image_size)
-            feature_tensors.append(extractor.extract(letterboxed))
 
-        detector = create_detector(algorithm, detector_config)
-        metrics = detector.fit(feature_tensors)
-        fit_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        metrics["fit_time_ms"] = fit_ms
-        metrics["grid_size"] = grid_size
-        metrics["feature_dim"] = extractor.feature_dim
-
-        artifact_path = ensure_within_root(
-            settings.models_dir / f"{record.id}.pkl", root=settings.root
+def activate_model(db: Session, model_id: str) -> ReferenceModelRecord:
+    """Mark a ready model as the single active default model."""
+    target = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+    if target is None:
+        raise ValueError(f"Reference model '{model_id}' not found.")
+    if target.status != "ready":
+        raise AnomalyModelError(
+            f"Only 'ready' models can be activated (model status is '{target.status}')."
         )
-        detector.save(artifact_path)
-
-        record.status = "ready"
-        record.artifact_path = artifact_path.relative_to(settings.data_dir).as_posix()
-        record.reference_count = len(feature_tensors)
-        record.threshold = detector.threshold
-        record.score_mean = detector.score_mean
-        record.score_std = detector.score_std
-        record.score_max = detector.score_max
-        record.score_is_calibrated = False
-        record.metrics_json = json.dumps(metrics)
-        db.commit()
-        db.refresh(record)
-        model_cache.invalidate(record.id)
-        return record
-    except Exception as exc:
-        record.status = "failed"
-        record.error_message = str(exc)
-        db.commit()
-        db.refresh(record)
-        raise
+    db.query(ReferenceModelRecord).update({ReferenceModelRecord.is_active: False})
+    target.is_active = True
+    db.commit()
+    db.refresh(target)
+    return target

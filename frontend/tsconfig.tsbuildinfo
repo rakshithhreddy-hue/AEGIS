@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/batchtab.tsx","./src/benchmarkstab.tsx","./src/datasetstab.tsx","./src/api.ts","./src/main.tsx","./src/types.ts"],"version":"5.9.3"}

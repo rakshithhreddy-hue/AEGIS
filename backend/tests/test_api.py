@@ -8,11 +8,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
 from aegis.core import config as config_mod
 from aegis.db import session as session_mod
 from aegis.main import create_app
-from fastapi.testclient import TestClient
-from PIL import Image
 
 
 def _make_png_bytes(seed: int, defect: bool = False) -> bytes:

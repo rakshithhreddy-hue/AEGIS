@@ -8,6 +8,26 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ExtractorInfoOut(BaseModel):
+    name: str
+    display_name: str
+    kind: str  # handcrafted | neural
+    available: bool
+    feature_dim: int
+    device: str
+    weights_cached: bool
+    notes: str = ""
+
+
+class ModelCreateDraftIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = ""
+    algorithm: str = Field("padim_lite")
+    feature_extractor: str = Field("multiscale_texture_v1")
+    image_size: int = Field(256, ge=64, le=512)
+    grid_size: int = Field(16, ge=4, le=32)
+
+
 class ModelOut(BaseModel):
     id: str
     name: str
@@ -16,6 +36,8 @@ class ModelOut(BaseModel):
     feature_extractor: str
     image_size: int
     status: str
+    is_active: bool = False
+    artifact_sha256: str = ""
     reference_count: int
     threshold: float
     score_mean: float
@@ -54,9 +76,12 @@ class InspectionOut(BaseModel):
     quality_passed: bool
     quality: dict[str, Any]
     status: str
+    reliability_state: str = "normal"
     abstained: bool
     abstention_reason: str
     review_required: bool
+    human_decision: str = ""
+    review_notes: str = ""
     anomaly_detected: bool | None
     anomaly_score: float | None
     threshold_used: float | None
@@ -68,6 +93,13 @@ class InspectionOut(BaseModel):
     provenance: dict[str, Any] = Field(default_factory=dict)
     artifacts: dict[str, str | None] = Field(default_factory=dict)
     created_at: datetime
+
+
+class InspectionReviewIn(BaseModel):
+    human_decision: str = Field(
+        ..., pattern="^(|approved_normal|confirmed_anomaly|needs_reimage)$"
+    )
+    review_notes: str = Field("", max_length=2000)
 
 
 class ThresholdUpdateIn(BaseModel):
@@ -101,8 +133,18 @@ class BenchmarkEvaluateIn(BaseModel):
     labels: list[int] = Field(..., min_length=1)
     scores: list[float] = Field(..., min_length=1)
     threshold: float | None = None
-    calibration_method: str | None = Field(None, description="Optional: 'youden' or 'f1' (validation only).")
+    calibration_method: str | None = Field(
+        None, description="Optional: 'youden' or 'f1' (validation only)."
+    )
     latencies_ms: list[float] | None = None
+
+
+class BenchmarkRunDatasetIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    model_id: str
+    dataset_id: str
+    split: str = Field("test", pattern="^(val|test)$")
+    calibration_method: str | None = Field(None, pattern="^(youden|f1)$")
 
 
 class BenchmarkRunOut(BaseModel):
@@ -123,3 +165,33 @@ class BenchmarkRunOut(BaseModel):
     mean_latency_ms: float | None
     metrics: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+
+
+class BatchItemOut(BaseModel):
+    id: str
+    batch_id: str
+    filename: str
+    inspection_id: str | None
+    status: str
+    reliability_state: str
+    anomaly_detected: bool | None
+    anomaly_score: float | None
+    error_message: str
+    created_at: datetime
+
+
+class BatchJobOut(BaseModel):
+    id: str
+    name: str
+    model_id: str | None
+    status: str
+    total_items: int
+    processed_items: int
+    succeeded_items: int
+    failed_items: int
+    anomaly_count: int
+    cancel_requested: bool
+    error_message: str
+    items: list[BatchItemOut] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime

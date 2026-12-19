@@ -33,7 +33,9 @@ class ReferenceModelRecord(Base):
     feature_extractor: Mapped[str] = mapped_column(String(40), nullable=False)
     image_size: Mapped[int] = mapped_column(Integer, default=256)
     status: Mapped[str] = mapped_column(String(24), default="untrained")  # untrained | ready | failed
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False)
     artifact_path: Mapped[str] = mapped_column(Text, default="")
+    artifact_sha256: Mapped[str] = mapped_column(String(64), default="")
     reference_count: Mapped[int] = mapped_column(Integer, default=0)
     threshold: Mapped[float] = mapped_column(Float, default=0.0)
     score_mean: Mapped[float] = mapped_column(Float, default=0.0)
@@ -44,7 +46,9 @@ class ReferenceModelRecord(Base):
     metrics_json: Mapped[str] = mapped_column(Text, default="{}")
     error_message: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
 
 
 class InspectionRecord(Base):
@@ -69,11 +73,20 @@ class InspectionRecord(Base):
     quality_passed: Mapped[bool] = mapped_column(Boolean, default=True)
     quality_json: Mapped[str] = mapped_column(Text, default="{}")
 
-    # Anomaly detection output
-    status: Mapped[str] = mapped_column(String(32), default="completed")  # completed | abstained | quality_only | error
+    # Anomaly detection output & reliability
+    status: Mapped[str] = mapped_column(
+        String(32), default="completed"
+    )  # completed | abstained | quality_only | error
+    reliability_state: Mapped[str] = mapped_column(
+        String(32), default="normal"
+    )  # normal | anomalous | uncertain | unusable_image | processing_failed
     abstained: Mapped[bool] = mapped_column(Boolean, default=False)
     abstention_reason: Mapped[str] = mapped_column(Text, default="")
     review_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    human_decision: Mapped[str] = mapped_column(
+        String(32), default=""
+    )  # "" | approved_normal | confirmed_anomaly | needs_reimage
+    review_notes: Mapped[str] = mapped_column(Text, default="")
     anomaly_detected: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     threshold_used: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -136,4 +149,51 @@ class BenchmarkRunRecord(Base):
     sample_count: Mapped[int] = mapped_column(Integer, default=0)
     mean_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     metrics_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class BatchJobRecord(Base):
+    """Persisted bounded local batch inspection job."""
+
+    __tablename__ = "batch_jobs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), default="Batch Inspection")
+    model_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("reference_models.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), default="pending"
+    )  # pending | running | completed | completed_with_errors | cancelled | interrupted | failed
+    total_items: Mapped[int] = mapped_column(Integer, default=0)
+    processed_items: Mapped[int] = mapped_column(Integer, default=0)
+    succeeded_items: Mapped[int] = mapped_column(Integer, default=0)
+    failed_items: Mapped[int] = mapped_column(Integer, default=0)
+    anomaly_count: Mapped[int] = mapped_column(Integer, default=0)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+
+
+class BatchItemRecord(Base):
+    """Per-image outcome inside a batch inspection job."""
+
+    __tablename__ = "batch_items"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    batch_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("batch_jobs.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    inspection_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("inspections.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(32), default="pending")  # pending | succeeded | failed | cancelled
+    reliability_state: Mapped[str] = mapped_column(String(32), default="")
+    anomaly_detected: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error_message: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

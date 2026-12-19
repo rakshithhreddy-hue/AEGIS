@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy.orm import Session
 
 from aegis import __version__
@@ -14,6 +15,8 @@ from aegis.core.config import get_settings
 from aegis.core.hardware import probe_hardware
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import (
+    BatchItemRecord,
+    BatchJobRecord,
     BenchmarkRunRecord,
     DatasetRecord,
     InspectionRecord,
@@ -23,18 +26,33 @@ from aegis.db.session import get_db
 from aegis.engines.anomaly import AnomalyModelError
 from aegis.engines.datasets import build_dataset_manifest, save_manifest
 from aegis.engines.evaluation import evaluate_predictions, select_validation_threshold
-from aegis.engines.ingestion import IngestionError
+from aegis.engines.features import get_feature_extractor, list_extractors
+from aegis.engines.ingestion import IngestionError, decode_and_validate_image
+from aegis.engines.preprocessing import preprocess_image
 from aegis.schemas import (
+    BatchItemOut,
+    BatchJobOut,
     BenchmarkEvaluateIn,
+    BenchmarkRunDatasetIn,
     BenchmarkRunOut,
     DatasetOut,
     DatasetRegisterIn,
+    ExtractorInfoOut,
     InspectionOut,
+    InspectionReviewIn,
+    ModelCreateDraftIn,
     ModelOut,
     ThresholdUpdateIn,
 )
+from aegis.services.batch import create_and_run_batch, export_batch_csv, export_batch_json
 from aegis.services.inspection import run_inspection
-from aegis.services.models import model_cache, train_reference_model
+from aegis.services.models import (
+    activate_model,
+    create_draft_model,
+    fit_existing_model,
+    model_cache,
+    train_reference_model,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -48,6 +66,8 @@ def _serialize_model(rec: ReferenceModelRecord) -> ModelOut:
         feature_extractor=rec.feature_extractor,
         image_size=rec.image_size,
         status=rec.status,
+        is_active=bool(rec.is_active),
+        artifact_sha256=rec.artifact_sha256 or "",
         reference_count=rec.reference_count,
         threshold=rec.threshold,
         score_mean=rec.score_mean,
@@ -80,9 +100,12 @@ def _serialize_inspection(rec: InspectionRecord) -> InspectionOut:
         quality_passed=rec.quality_passed,
         quality=json.loads(rec.quality_json or "{}"),
         status=rec.status,
+        reliability_state=rec.reliability_state or "normal",
         abstained=rec.abstained,
         abstention_reason=rec.abstention_reason,
         review_required=rec.review_required,
+        human_decision=rec.human_decision or "",
+        review_notes=rec.review_notes or "",
         anomaly_detected=rec.anomaly_detected,
         anomaly_score=rec.anomaly_score,
         threshold_used=rec.threshold_used,
@@ -103,17 +126,91 @@ def _serialize_inspection(rec: InspectionRecord) -> InspectionOut:
     )
 
 
+def _serialize_dataset(rec: DatasetRecord) -> DatasetOut:
+    return DatasetOut(
+        id=rec.id,
+        name=rec.name,
+        version=rec.version,
+        license_name=rec.license_name,
+        root_rel_path=rec.root_rel_path,
+        manifest_rel_path=rec.manifest_rel_path,
+        total_items=rec.total_items,
+        duplicate_count=rec.duplicate_count,
+        leakage_hash_count=rec.leakage_hash_count,
+        created_at=rec.created_at,
+    )
+
+
+def _serialize_benchmark(rec: BenchmarkRunRecord) -> BenchmarkRunOut:
+    return BenchmarkRunOut(
+        id=rec.id,
+        name=rec.name,
+        model_id=rec.model_id,
+        dataset_id=rec.dataset_id,
+        threshold_used=rec.threshold_used,
+        calibration_method=rec.calibration_method,
+        auroc=rec.auroc,
+        average_precision=rec.average_precision,
+        precision=rec.precision,
+        recall=rec.recall,
+        f1=rec.f1,
+        fpr=rec.fpr,
+        fnr=rec.fnr,
+        sample_count=rec.sample_count,
+        mean_latency_ms=rec.mean_latency_ms,
+        metrics=json.loads(rec.metrics_json or "{}"),
+        created_at=rec.created_at,
+    )
+
+
+def _serialize_batch(job: BatchJobRecord, items: list[BatchItemRecord]) -> BatchJobOut:
+    return BatchJobOut(
+        id=job.id,
+        name=job.name,
+        model_id=job.model_id,
+        status=job.status,
+        total_items=job.total_items,
+        processed_items=job.processed_items,
+        succeeded_items=job.succeeded_items,
+        failed_items=job.failed_items,
+        anomaly_count=job.anomaly_count,
+        cancel_requested=bool(job.cancel_requested),
+        error_message=job.error_message or "",
+        items=[
+            BatchItemOut(
+                id=it.id,
+                batch_id=it.batch_id,
+                filename=it.filename,
+                inspection_id=it.inspection_id,
+                status=it.status,
+                reliability_state=it.reliability_state or "",
+                anomaly_detected=it.anomaly_detected,
+                anomaly_score=it.anomaly_score,
+                error_message=it.error_message or "",
+                created_at=it.created_at,
+            )
+            for it in items
+        ],
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+    )
+
+
+# --- Health & System ---
+
+
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)) -> dict[str, Any]:
-    model_count = db.query(ReferenceModelRecord).count()
-    inspection_count = db.query(InspectionRecord).count()
     return {
         "status": "ok",
         "service": "AEGIS — Spatial Intelligence",
         "version": __version__,
         "scope": "static_images_only",
-        "models_count": model_count,
-        "inspections_count": inspection_count,
+        "models_count": db.query(ReferenceModelRecord).count(),
+        "inspections_count": db.query(InspectionRecord).count(),
+        "datasets_count": db.query(DatasetRecord).count(),
+        "benchmarks_count": db.query(BenchmarkRunRecord).count(),
+        "batches_count": db.query(BatchJobRecord).count(),
         "cache": model_cache.status(),
     }
 
@@ -123,6 +220,7 @@ def get_hardware_info() -> dict[str, Any]:
     settings = get_settings()
     info = probe_hardware()
     info["aegis_root"] = str(settings.root)
+    info["cache"] = model_cache.status()
     return info
 
 
@@ -132,10 +230,35 @@ def unload_cached_model() -> dict[str, str]:
     return {"status": "unloaded"}
 
 
+# --- Feature Extractors & Model Lifecycle ---
+
+
+@router.get("/models/extractors", response_model=list[ExtractorInfoOut])
+def get_extractors() -> list[ExtractorInfoOut]:
+    return [ExtractorInfoOut(**item) for item in list_extractors()]
+
+
 @router.get("/models", response_model=list[ModelOut])
 def list_models(db: Session = Depends(get_db)) -> list[ModelOut]:
     rows = db.query(ReferenceModelRecord).order_by(ReferenceModelRecord.created_at.desc()).all()
     return [_serialize_model(r) for r in rows]
+
+
+@router.post("/models", response_model=ModelOut, status_code=status.HTTP_201_CREATED)
+def register_draft_model(body: ModelCreateDraftIn, db: Session = Depends(get_db)) -> ModelOut:
+    try:
+        rec = create_draft_model(
+            db=db,
+            name=body.name,
+            description=body.description,
+            algorithm=body.algorithm,
+            feature_extractor_name=body.feature_extractor,
+            image_size=body.image_size,
+            grid_size=body.grid_size,
+        )
+        return _serialize_model(rec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/models/{model_id}", response_model=ModelOut)
@@ -144,6 +267,28 @@ def get_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
     if rec is None:
         raise HTTPException(status_code=404, detail="Reference model not found.")
     return _serialize_model(rec)
+
+
+@router.post("/models/{model_id}/fit", response_model=ModelOut)
+async def fit_model(
+    model_id: str,
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+) -> ModelOut:
+    settings = get_settings()
+    rec = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Reference model not found.")
+    payloads: list[tuple[str, bytes]] = []
+    for f in files:
+        payloads.append((f.filename or "ref.png", await f.read()))
+    try:
+        updated = fit_existing_model(db, settings, rec, payloads)
+        return _serialize_model(updated)
+    except (IngestionError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (AnomalyModelError, RuntimeError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/models/train", response_model=ModelOut, status_code=status.HTTP_201_CREATED)
@@ -183,6 +328,17 @@ async def train_model(
         return _serialize_model(rec)
     except (IngestionError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (AnomalyModelError, RuntimeError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/models/{model_id}/activate", response_model=ModelOut)
+def activate_reference_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
+    try:
+        rec = activate_model(db, model_id)
+        return _serialize_model(rec)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AnomalyModelError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -197,6 +353,7 @@ def update_model_threshold(
     if rec is None:
         raise HTTPException(status_code=404, detail="Reference model not found.")
     rec.threshold = float(body.threshold)
+    rec.score_is_calibrated = False
     db.commit()
     db.refresh(rec)
     return _serialize_model(rec)
@@ -216,6 +373,9 @@ def delete_model(model_id: str, db: Session = Depends(get_db)) -> dict[str, str]
     db.delete(rec)
     db.commit()
     return {"status": "deleted", "id": model_id}
+
+
+# --- Inspection & Investigation Endpoints ---
 
 
 @router.post("/inspections", response_model=InspectionOut, status_code=status.HTTP_201_CREATED)
@@ -243,7 +403,7 @@ async def create_inspection(
         return _serialize_inspection(rec)
     except IngestionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except AnomalyModelError as exc:
+    except (AnomalyModelError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -252,14 +412,13 @@ async def create_inspection(
 @router.get("/inspections", response_model=list[InspectionOut])
 def list_inspections(
     limit: int = Query(50, ge=1, le=200),
+    reliability_state: str | None = Query(None),
     db: Session = Depends(get_db),
 ) -> list[InspectionOut]:
-    rows = (
-        db.query(InspectionRecord)
-        .order_by(InspectionRecord.created_at.desc())
-        .limit(limit)
-        .all()
-    )
+    q = db.query(InspectionRecord)
+    if reliability_state:
+        q = q.filter(InspectionRecord.reliability_state == reliability_state)
+    rows = q.order_by(InspectionRecord.created_at.desc()).limit(limit).all()
     return [_serialize_inspection(r) for r in rows]
 
 
@@ -268,6 +427,24 @@ def get_inspection(inspection_id: str, db: Session = Depends(get_db)) -> Inspect
     rec = db.query(InspectionRecord).filter(InspectionRecord.id == inspection_id).first()
     if rec is None:
         raise HTTPException(status_code=404, detail="Inspection not found.")
+    return _serialize_inspection(rec)
+
+
+@router.patch("/inspections/{inspection_id}/review", response_model=InspectionOut)
+def save_inspection_review(
+    inspection_id: str,
+    body: InspectionReviewIn,
+    db: Session = Depends(get_db),
+) -> InspectionOut:
+    rec = db.query(InspectionRecord).filter(InspectionRecord.id == inspection_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Inspection not found.")
+    rec.human_decision = body.human_decision
+    rec.review_notes = body.review_notes.strip()
+    if body.human_decision in ("approved_normal", "confirmed_anomaly"):
+        rec.review_required = False
+    db.commit()
+    db.refresh(rec)
     return _serialize_inspection(rec)
 
 
@@ -290,7 +467,9 @@ def get_inspection_artifact(inspection_id: str, kind: str, db: Session = Depends
 
     rel_path, media_type = mapping[kind]
     if not rel_path:
-        raise HTTPException(status_code=404, detail=f"Artifact '{kind}' not available for this inspection.")
+        raise HTTPException(
+            status_code=404, detail=f"Artifact '{kind}' not available for this inspection."
+        )
 
     resolved = ensure_within_root(settings.data_dir / rel_path, root=settings.root)
     if not resolved.exists():
@@ -298,22 +477,134 @@ def get_inspection_artifact(inspection_id: str, kind: str, db: Session = Depends
     return FileResponse(resolved, media_type=media_type, filename=resolved.name)
 
 
-# --- Dataset Laboratory Endpoints ---
+# --- Batch Inspection Endpoints ---
 
 
-def _serialize_dataset(rec: DatasetRecord) -> DatasetOut:
-    return DatasetOut(
-        id=rec.id,
-        name=rec.name,
-        version=rec.version,
-        license_name=rec.license_name,
-        root_rel_path=rec.root_rel_path,
-        manifest_rel_path=rec.manifest_rel_path,
-        total_items=rec.total_items,
-        duplicate_count=rec.duplicate_count,
-        leakage_hash_count=rec.leakage_hash_count,
-        created_at=rec.created_at,
+@router.post("/batches", response_model=BatchJobOut, status_code=status.HTTP_201_CREATED)
+async def create_batch(
+    name: str = Form("Batch Inspection"),
+    model_id: str | None = Form(None),
+    overlay_opacity: float = Form(0.45),
+    block_on_quality_fail: bool = Form(True),
+    run_sync: bool = Form(False),
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+) -> BatchJobOut:
+    settings = get_settings()
+    if model_id:
+        model_rec = (
+            db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+        )
+        if model_rec is None:
+            raise HTTPException(status_code=404, detail="Reference model not found.")
+        if model_rec.status != "ready":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Model '{model_rec.name}' is not ready (status={model_rec.status}).",
+            )
+
+    payloads: list[tuple[str, bytes]] = []
+    for f in files:
+        payloads.append((f.filename or "upload.png", await f.read()))
+
+    try:
+        job = create_and_run_batch(
+            db=db,
+            settings=settings,
+            name=name,
+            payloads=payloads,
+            model_id=model_id or None,
+            overlay_opacity=overlay_opacity,
+            block_on_quality_fail=block_on_quality_fail,
+            run_sync=run_sync,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    items = (
+        db.query(BatchItemRecord)
+        .filter(BatchItemRecord.batch_id == job.id)
+        .order_by(BatchItemRecord.created_at.asc())
+        .all()
     )
+    return _serialize_batch(job, items)
+
+
+@router.get("/batches", response_model=list[BatchJobOut])
+def list_batches(db: Session = Depends(get_db)) -> list[BatchJobOut]:
+    jobs = db.query(BatchJobRecord).order_by(BatchJobRecord.created_at.desc()).limit(50).all()
+    out: list[BatchJobOut] = []
+    for job in jobs:
+        items = (
+            db.query(BatchItemRecord)
+            .filter(BatchItemRecord.batch_id == job.id)
+            .order_by(BatchItemRecord.created_at.asc())
+            .all()
+        )
+        out.append(_serialize_batch(job, items))
+    return out
+
+
+@router.get("/batches/{batch_id}", response_model=BatchJobOut)
+def get_batch(batch_id: str, db: Session = Depends(get_db)) -> BatchJobOut:
+    job = db.query(BatchJobRecord).filter(BatchJobRecord.id == batch_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Batch job not found.")
+    items = (
+        db.query(BatchItemRecord)
+        .filter(BatchItemRecord.batch_id == job.id)
+        .order_by(BatchItemRecord.created_at.asc())
+        .all()
+    )
+    return _serialize_batch(job, items)
+
+
+@router.post("/batches/{batch_id}/cancel", response_model=BatchJobOut)
+def cancel_batch(batch_id: str, db: Session = Depends(get_db)) -> BatchJobOut:
+    job = db.query(BatchJobRecord).filter(BatchJobRecord.id == batch_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Batch job not found.")
+    job.cancel_requested = True
+    if job.status == "pending":
+        job.status = "cancelled"
+    db.commit()
+    db.refresh(job)
+    items = (
+        db.query(BatchItemRecord)
+        .filter(BatchItemRecord.batch_id == job.id)
+        .order_by(BatchItemRecord.created_at.asc())
+        .all()
+    )
+    return _serialize_batch(job, items)
+
+
+@router.get("/batches/{batch_id}/export/{fmt}")
+def export_batch(batch_id: str, fmt: str, db: Session = Depends(get_db)):
+    job = db.query(BatchJobRecord).filter(BatchJobRecord.id == batch_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Batch job not found.")
+    items = (
+        db.query(BatchItemRecord)
+        .filter(BatchItemRecord.batch_id == job.id)
+        .order_by(BatchItemRecord.created_at.asc())
+        .all()
+    )
+    if fmt == "json":
+        return PlainTextResponse(
+            content=export_batch_json(job, items),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="batch_{batch_id}.json"'},
+        )
+    if fmt == "csv":
+        return PlainTextResponse(
+            content=export_batch_csv(items),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="batch_{batch_id}.csv"'},
+        )
+    raise HTTPException(status_code=400, detail="Unsupported export format. Use 'json' or 'csv'.")
+
+
+# --- Dataset Laboratory Endpoints ---
 
 
 @router.get("/datasets", response_model=list[DatasetOut])
@@ -364,29 +655,36 @@ def register_dataset(body: DatasetRegisterIn, db: Session = Depends(get_db)) -> 
     return _serialize_dataset(rec)
 
 
+@router.get("/datasets/{dataset_id}/manifest")
+def get_dataset_manifest(dataset_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    settings = get_settings()
+    rec = db.query(DatasetRecord).filter(DatasetRecord.id == dataset_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    if not rec.manifest_rel_path:
+        raise HTTPException(status_code=404, detail="Manifest not available.")
+    path = ensure_within_root(settings.data_dir / rec.manifest_rel_path, root=settings.root)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Manifest file missing on disk.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@router.delete("/datasets/{dataset_id}")
+def delete_dataset(dataset_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+    settings = get_settings()
+    rec = db.query(DatasetRecord).filter(DatasetRecord.id == dataset_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    if rec.manifest_rel_path:
+        mp = ensure_within_root(settings.data_dir / rec.manifest_rel_path, root=settings.root)
+        if mp.exists():
+            mp.unlink()
+    db.delete(rec)
+    db.commit()
+    return {"status": "deleted", "id": dataset_id}
+
+
 # --- Benchmark Laboratory Endpoints ---
-
-
-def _serialize_benchmark(rec: BenchmarkRunRecord) -> BenchmarkRunOut:
-    return BenchmarkRunOut(
-        id=rec.id,
-        name=rec.name,
-        model_id=rec.model_id,
-        dataset_id=rec.dataset_id,
-        threshold_used=rec.threshold_used,
-        calibration_method=rec.calibration_method,
-        auroc=rec.auroc,
-        average_precision=rec.average_precision,
-        precision=rec.precision,
-        recall=rec.recall,
-        f1=rec.f1,
-        fpr=rec.fpr,
-        fnr=rec.fnr,
-        sample_count=rec.sample_count,
-        mean_latency_ms=rec.mean_latency_ms,
-        metrics=json.loads(rec.metrics_json or "{}"),
-        created_at=rec.created_at,
-    )
 
 
 @router.get("/benchmarks", response_model=list[BenchmarkRunOut])
@@ -396,7 +694,9 @@ def list_benchmarks(db: Session = Depends(get_db)) -> list[BenchmarkRunOut]:
 
 
 @router.post("/benchmarks/evaluate", response_model=BenchmarkRunOut, status_code=status.HTTP_201_CREATED)
-def run_benchmark_evaluation(body: BenchmarkEvaluateIn, db: Session = Depends(get_db)) -> BenchmarkRunOut:
+def run_benchmark_evaluation(
+    body: BenchmarkEvaluateIn, db: Session = Depends(get_db)
+) -> BenchmarkRunOut:
     if len(body.labels) != len(body.scores):
         raise HTTPException(status_code=400, detail="labels and scores must have the same length.")
 
@@ -430,7 +730,14 @@ def run_benchmark_evaluation(body: BenchmarkEvaluateIn, db: Session = Depends(ge
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    payload = {**ev.to_dict(), "calibration": cal_info}
+    payload = {
+        **ev.to_dict(),
+        "calibration": cal_info,
+        "note": (
+            "Threshold selection via Youden/F1 is NOT probability calibration. "
+            "Scores remain distance metrics relative to the normal reference set."
+        ),
+    }
     rec = BenchmarkRunRecord(
         name=body.name,
         model_id=body.model_id,
@@ -452,3 +759,119 @@ def run_benchmark_evaluation(body: BenchmarkEvaluateIn, db: Session = Depends(ge
     db.commit()
     db.refresh(rec)
     return _serialize_benchmark(rec)
+
+
+@router.post(
+    "/benchmarks/run-dataset",
+    response_model=BenchmarkRunOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def run_benchmark_on_dataset(
+    body: BenchmarkRunDatasetIn, db: Session = Depends(get_db)
+) -> BenchmarkRunOut:
+    """Execute genuine model inference over a registered dataset's labeled split."""
+    settings = get_settings()
+    model_rec = (
+        db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == body.model_id).first()
+    )
+    if model_rec is None:
+        raise HTTPException(status_code=404, detail="Reference model not found.")
+    ds_rec = db.query(DatasetRecord).filter(DatasetRecord.id == body.dataset_id).first()
+    if ds_rec is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    if body.calibration_method and body.split != "val":
+        raise HTTPException(
+            status_code=400,
+            detail="Threshold selection is only allowed on the 'val' split, never held-out 'test'.",
+        )
+
+    manifest_path = ensure_within_root(
+        settings.data_dir / ds_rec.manifest_rel_path, root=settings.root
+    )
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Dataset manifest missing.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    split_items = [it for it in manifest.get("items", []) if it.get("split") == body.split]
+    if not split_items:
+        raise HTTPException(
+            status_code=400, detail=f"No images found for split '{body.split}' in dataset."
+        )
+
+    try:
+        detector = model_cache.get(model_rec, settings)
+    except AnomalyModelError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    cfg = json.loads(model_rec.config_json or "{}")
+    grid_size = int(cfg.get("grid_size", detector.grid_size))
+    extractor = get_feature_extractor(model_rec.feature_extractor, grid_size=grid_size)
+    ds_root = ensure_within_root(settings.data_dir / ds_rec.root_rel_path, root=settings.root)
+
+    labels: list[int] = []
+    scores: list[float] = []
+    latencies: list[float] = []
+    for it in split_items:
+        img_path = ensure_within_root(ds_root / it["rel_path"], root=ds_root)
+        raw = img_path.read_bytes()
+        _, rgb = decode_and_validate_image(raw, img_path.name, settings)
+        t0 = time.perf_counter()
+        lb, _ = preprocess_image(rgb, target_size=model_rec.image_size)
+        feats = extractor.extract(lb)
+        pred = detector.predict(feats)
+        latencies.append((time.perf_counter() - t0) * 1000.0)
+        labels.append(1 if it["label"] == "anomaly" else 0)
+        scores.append(float(pred.image_score))
+
+    cal_info: dict[str, Any] = {}
+    cal_method = "none"
+    threshold = float(model_rec.threshold)
+    if body.calibration_method:
+        try:
+            cal_info = select_validation_threshold(labels, scores, method=body.calibration_method)
+            threshold = float(cal_info["threshold"])
+            cal_method = cal_info["method"]
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    ev = evaluate_predictions(labels, scores, threshold=threshold, latencies_ms=latencies)
+    payload = {
+        **ev.to_dict(),
+        "split": body.split,
+        "algorithm": model_rec.algorithm,
+        "feature_extractor": model_rec.feature_extractor,
+        "extractor_device": getattr(extractor, "device", "cpu"),
+        "calibration": cal_info,
+        "leakage_hash_count": ds_rec.leakage_hash_count,
+    }
+    rec = BenchmarkRunRecord(
+        name=body.name,
+        model_id=model_rec.id,
+        dataset_id=ds_rec.id,
+        threshold_used=ev.threshold,
+        calibration_method=cal_method,
+        auroc=ev.auroc,
+        average_precision=ev.average_precision,
+        precision=ev.precision,
+        recall=ev.recall,
+        f1=ev.f1,
+        fpr=ev.fpr,
+        fnr=ev.fnr,
+        sample_count=ev.sample_count,
+        mean_latency_ms=ev.mean_latency_ms,
+        metrics_json=json.dumps(payload),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return _serialize_benchmark(rec)
+
+
+@router.delete("/benchmarks/{benchmark_id}")
+def delete_benchmark(benchmark_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+    rec = db.query(BenchmarkRunRecord).filter(BenchmarkRunRecord.id == benchmark_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Benchmark run not found.")
+    db.delete(rec)
+    db.commit()
+    return {"status": "deleted", "id": benchmark_id}

@@ -1,3 +1,14 @@
+export interface ExtractorInfo {
+  name: string;
+  display_name: string;
+  kind: "handcrafted" | "neural";
+  available: boolean;
+  feature_dim: number;
+  device: string;
+  weights_cached: boolean;
+  notes: string;
+}
+
 export interface ModelItem {
   id: string;
   name: string;
@@ -6,6 +17,8 @@ export interface ModelItem {
   feature_extractor: string;
   image_size: number;
   status: string;
+  is_active: boolean;
+  artifact_sha256: string;
   reference_count: number;
   threshold: number;
   score_mean: number;
@@ -39,6 +52,13 @@ export interface QualityInfo {
   recommendations: string[];
 }
 
+export type ReliabilityState =
+  | "normal"
+  | "anomalous"
+  | "uncertain"
+  | "unusable_image"
+  | "processing_failed";
+
 export interface InspectionItem {
   id: string;
   model_id: string | null;
@@ -52,9 +72,12 @@ export interface InspectionItem {
   quality_passed: boolean;
   quality: QualityInfo;
   status: "completed" | "abstained" | "quality_only" | "error";
+  reliability_state: ReliabilityState;
   abstained: boolean;
   abstention_reason: string;
   review_required: boolean;
+  human_decision: string;
+  review_notes: string;
   anomaly_detected: boolean | null;
   anomaly_score: number | null;
   threshold_used: number | null;
@@ -93,6 +116,11 @@ export interface HardwareInfo {
   recommended_device: string;
   low_memory_mode: boolean;
   aegis_root: string;
+  cache?: {
+    loaded_model_id?: string | null;
+    loaded_backbone?: string | null;
+    device?: string;
+  };
 }
 
 export interface DatasetItem {
@@ -106,6 +134,24 @@ export interface DatasetItem {
   duplicate_count: number;
   leakage_hash_count: number;
   created_at: string;
+}
+
+export interface DatasetManifest {
+  name: string;
+  version: string;
+  license_name: string;
+  total_items: number;
+  duplicate_count: number;
+  leakage_hash_count: number;
+  items: Array<{
+    rel_path: string;
+    split: string;
+    label: string;
+    sha256: string;
+    file_size_bytes: number;
+  }>;
+  duplicates: Array<[string, string]>;
+  split_leakage: string[];
 }
 
 export interface BenchmarkRunItem {
@@ -126,4 +172,34 @@ export interface BenchmarkRunItem {
   mean_latency_ms: number | null;
   metrics: Record<string, unknown>;
   created_at: string;
+}
+
+export interface BatchItem {
+  id: string;
+  batch_id: string;
+  filename: string;
+  inspection_id: string | null;
+  status: string;
+  reliability_state: string;
+  anomaly_detected: boolean | null;
+  anomaly_score: number | null;
+  error_message: string;
+  created_at: string;
+}
+
+export interface BatchJobItem {
+  id: string;
+  name: string;
+  model_id: string | null;
+  status: string;
+  total_items: number;
+  processed_items: number;
+  succeeded_items: number;
+  failed_items: number;
+  anomaly_count: number;
+  cancel_requested: boolean;
+  error_message: string;
+  items: BatchItem[];
+  created_at: string;
+  updated_at: string;
 }
