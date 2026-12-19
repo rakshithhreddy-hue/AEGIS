@@ -52,6 +52,8 @@ export const api = {
     fetch(`${BASE}/models/train`, { method: "POST", body: form }).then(parseJson<ModelItem>),
   activateModel: (id: string) =>
     fetch(`${BASE}/models/${id}/activate`, { method: "POST" }).then(parseJson<ModelItem>),
+  deactivateModel: (id: string) =>
+    fetch(`${BASE}/models/${id}/deactivate`, { method: "POST" }).then(parseJson<ModelItem>),
   updateThreshold: (id: string, threshold: number) =>
     fetch(`${BASE}/models/${id}/threshold`, {
       method: "PATCH",

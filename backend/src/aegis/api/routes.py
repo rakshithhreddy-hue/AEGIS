@@ -49,6 +49,7 @@ from aegis.services.inspection import run_inspection
 from aegis.services.models import (
     activate_model,
     create_draft_model,
+    deactivate_model,
     fit_existing_model,
     model_cache,
     train_reference_model,
@@ -341,6 +342,15 @@ def activate_reference_model(model_id: str, db: Session = Depends(get_db)) -> Mo
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except AnomalyModelError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/models/{model_id}/deactivate", response_model=ModelOut)
+def deactivate_reference_model(model_id: str, db: Session = Depends(get_db)) -> ModelOut:
+    try:
+        rec = deactivate_model(db, model_id)
+        return _serialize_model(rec)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.patch("/models/{model_id}/threshold", response_model=ModelOut)

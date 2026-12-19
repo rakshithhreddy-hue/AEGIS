@@ -88,6 +88,16 @@ def test_model_lifecycle_integrity_and_review(client: TestClient, tmp_path: Path
     assert act.status_code == 200
     assert act.json()["is_active"] is True
 
+    # Deactivate model
+    deact = client.post(f"/api/v1/models/{mid}/deactivate")
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+
+    # Re-activate for inspection check
+    act2 = client.post(f"/api/v1/models/{mid}/activate")
+    assert act2.status_code == 200
+    assert act2.json()["is_active"] is True
+
     # Run inspection & save human review decision
     ins = client.post(
         "/api/v1/inspections",
@@ -246,3 +256,27 @@ def test_real_dataset_benchmark_and_manifest(client: TestClient, tmp_path: Path)
     )
     assert test_bm.status_code == 201, test_bm.text
     assert test_bm.json()["auroc"] == 1.0
+
+
+def test_clean_corrupt_image_error_message(client: TestClient):
+    res = client.post(
+        "/api/v1/inspections",
+        files={"file": ("bad.png", b"definitely-not-an-image", "image/png")},
+    )
+    assert res.status_code == 400
+    detail = res.json()["detail"]
+    assert "BytesIO" not in detail
+    assert "unrecognized" in detail.lower()
+
+
+def test_youden_threshold_precision_no_rounding_drop():
+    from aegis.engines.evaluation import evaluate_predictions, select_validation_threshold
+
+    labels = [0, 0, 1, 1]
+    scores = [17.123456, 18.234567, 143.59996, 144.234567]
+    cal = select_validation_threshold(labels, scores, method="youden")
+    ev = evaluate_predictions(labels, scores, threshold=cal["threshold"])
+    assert ev.auroc == 1.0
+    assert ev.recall == 1.0
+    assert ev.f1 == 1.0
+    assert ev.fnr == 0.0

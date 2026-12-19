@@ -147,7 +147,11 @@ def decode_and_validate_image(
 
     except Image.DecompressionBombError as exc:
         raise IngestionError("Image rejected: potential decompression bomb.") from exc
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+    except UnidentifiedImageError as exc:
+        raise IngestionError(
+            "Invalid or corrupted image file: unrecognized or unsupported image payload."
+        ) from exc
+    except (OSError, SyntaxError) as exc:
         raise IngestionError(f"Invalid or corrupted image file: {exc}") from exc
 
 

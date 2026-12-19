@@ -28,6 +28,9 @@ export default function App() {
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [activeInspection, setActiveInspection] = useState<InspectionItem | null>(null);
   const [artifactView, setArtifactView] = useState<ArtifactView>("overlay");
+  const [viewerZoom, setViewerZoom] = useState<number>(1);
+  const [compareMode, setCompareMode] = useState<boolean>(false);
+  const [selectedRegionId, setSelectedRegionId] = useState<number | null>(null);
 
   // Review state for Investigation
   const [humanDecision, setHumanDecision] = useState("");
@@ -98,8 +101,12 @@ export default function App() {
       setHumanDecision(activeInspection.human_decision || "");
       setReviewNotes(activeInspection.review_notes || "");
       setReviewMsg(null);
+      setViewerZoom(1);
+      setSelectedRegionId(null);
     }
-  }, [activeInspection]);
+    // Reset review banner only when switching to a different inspection record.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeInspection?.id]);
 
   const openInspectionById = async (id: string) => {
     try {
@@ -225,6 +232,16 @@ export default function App() {
     try {
       await api.activateModel(id);
       setSelectedModelId(id);
+      await refreshAll();
+    } catch (err) {
+      setTrainError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDeactivateModel = async (id: string) => {
+    setTrainError(null);
+    try {
+      await api.deactivateModel(id);
       await refreshAll();
     } catch (err) {
       setTrainError(err instanceof Error ? err.message : String(err));
@@ -503,26 +520,87 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="viewer-tabs">
-                      {(["overlay", "heatmap", "mask", "original"] as ArtifactView[]).map((v) => (
+                    <div className="row-between" style={{ marginBottom: 10 }}>
+                      <div className="viewer-tabs" style={{ marginBottom: 0 }}>
+                        {(["overlay", "heatmap", "mask", "original"] as ArtifactView[]).map((v) => (
+                          <button
+                            key={v}
+                            className={`nav-btn ${artifactView === v ? "active" : ""}`}
+                            disabled={!activeInspection.artifacts[v]}
+                            onClick={() => setArtifactView(v)}
+                          >
+                            {v.charAt(0).toUpperCase() + v.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="row-actions">
                         <button
-                          key={v}
-                          className={`nav-btn ${artifactView === v ? "active" : ""}`}
-                          disabled={!activeInspection.artifacts[v]}
-                          onClick={() => setArtifactView(v)}
+                          className={`btn btn-sm ${compareMode ? "active" : ""}`}
+                          type="button"
+                          onClick={() => setCompareMode((c) => !c)}
+                          disabled={!activeInspection.artifacts.original || artifactView === "original"}
                         >
-                          {v.charAt(0).toUpperCase() + v.slice(1)}
+                          {compareMode ? "Single View" : "Compare Original"}
                         </button>
-                      ))}
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={() => setViewerZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+                          disabled={viewerZoom <= 1}
+                        >
+                          -
+                        </button>
+                        <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
+                          {viewerZoom.toFixed(1)}x
+                        </span>
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={() => setViewerZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
+                          disabled={viewerZoom >= 3}
+                        >
+                          +
+                        </button>
+                        {viewerZoom > 1 && (
+                          <button className="btn btn-sm" type="button" onClick={() => setViewerZoom(1)}>
+                            Reset
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="viewer-box">
-                      {currentArtifactUrl ? (
-                        <img src={currentArtifactUrl} alt={artifactView} />
-                      ) : (
-                        <span style={{ color: "var(--muted)" }}>Artifact unavailable.</span>
-                      )}
-                    </div>
+                    {compareMode && activeInspection.artifacts.original && artifactView !== "original" ? (
+                      <div className="grid-2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div className="viewer-box" style={{ overflow: "auto" }}>
+                          <img
+                            src={activeInspection.artifacts.original}
+                            alt="original comparison"
+                            style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
+                          />
+                        </div>
+                        <div className="viewer-box" style={{ overflow: "auto" }}>
+                          {currentArtifactUrl && (
+                            <img
+                              src={currentArtifactUrl}
+                              alt={artifactView}
+                              style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="viewer-box" style={{ overflow: "auto" }}>
+                        {currentArtifactUrl ? (
+                          <img
+                            src={currentArtifactUrl}
+                            alt={artifactView}
+                            style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
+                          />
+                        ) : (
+                          <span style={{ color: "var(--muted)" }}>Artifact unavailable.</span>
+                        )}
+                      </div>
+                    )}
 
                     {!activeInspection.score_is_calibrated &&
                       activeInspection.anomaly_score !== null && (
@@ -553,7 +631,21 @@ export default function App() {
                           </thead>
                           <tbody>
                             {activeInspection.regions.map((r) => (
-                              <tr key={r.region_id}>
+                              <tr
+                                key={r.region_id}
+                                onClick={() =>
+                                  setSelectedRegionId((prev) =>
+                                    prev === r.region_id ? null : r.region_id
+                                  )
+                                }
+                                style={{
+                                  cursor: "pointer",
+                                  background:
+                                    selectedRegionId === r.region_id
+                                      ? "rgba(34,211,238,0.12)"
+                                      : undefined,
+                                }}
+                              >
                                 <td className="mono">R{r.region_id}</td>
                                 <td className="mono">
                                   ({r.x}, {r.y}, {r.width}, {r.height})
@@ -841,6 +933,14 @@ export default function App() {
                                     onClick={() => void handleActivateModel(m.id)}
                                   >
                                     Activate
+                                  </button>
+                                )}
+                                {m.is_active && (
+                                  <button
+                                    className="btn btn-sm"
+                                    onClick={() => void handleDeactivateModel(m.id)}
+                                  >
+                                    Deactivate
                                   </button>
                                 )}
                                 <button

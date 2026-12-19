@@ -228,3 +228,14 @@ def activate_model(db: Session, model_id: str) -> ReferenceModelRecord:
     db.commit()
     db.refresh(target)
     return target
+
+
+def deactivate_model(db: Session, model_id: str) -> ReferenceModelRecord:
+    """Clear the active flag on a reference model."""
+    target = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+    if target is None:
+        raise ValueError(f"Reference model '{model_id}' not found.")
+    target.is_active = False
+    db.commit()
+    db.refresh(target)
+    return target

@@ -109,7 +109,7 @@ def select_validation_threshold(
         thr = float(thresholds[best_idx])
         return {
             "method": "youden_j",
-            "threshold": round(thr, 4),
+            "threshold": thr,
             "youden_j": round(float(j[best_idx]), 4),
             "val_tpr": round(float(tpr[best_idx]), 4),
             "val_fpr": round(float(fpr[best_idx]), 4),
@@ -127,7 +127,7 @@ def select_validation_threshold(
                 best_thr = float(thr)
         return {
             "method": "f1_max",
-            "threshold": round(best_thr, 4),
+            "threshold": best_thr,
             "val_f1": round(best_f1, 4),
             "calibrated_on_validation": True,
         }
