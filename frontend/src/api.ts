@@ -133,4 +133,8 @@ export const api = {
     }).then(parseJson<BenchmarkRunItem>),
   deleteBenchmark: (id: string) =>
     fetch(`${BASE}/benchmarks/${id}`, { method: "DELETE" }).then(parseJson<{ status: string }>),
+  applyBenchmarkThreshold: (id: string) =>
+    fetch(`${BASE}/benchmarks/${id}/apply-threshold`, { method: "POST" }).then(
+      parseJson<ModelItem>
+    ),
 };

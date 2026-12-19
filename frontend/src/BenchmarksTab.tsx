@@ -98,6 +98,20 @@ export function BenchmarksTab({ benchmarks, readyModels, datasets, onRefresh }: 
     await onRefresh();
   };
 
+  const handleApplyThreshold = async (id: string) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      const m = await api.applyBenchmarkThreshold(id);
+      setSuccess(
+        `Applied validation threshold ${m.threshold.toFixed(3)} to model "${m.name}" (still uncalibrated distance score).`
+      );
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <div className="grid-2">
       <section className="stack">
@@ -291,12 +305,22 @@ export function BenchmarksTab({ benchmarks, readyModels, datasets, onRefresh }: 
                       {b.mean_latency_ms !== null ? `${b.mean_latency_ms.toFixed(1)}ms` : "—"}
                     </td>
                     <td>
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={() => void handleDelete(b.id)}
-                      >
-                        Del
-                      </button>
+                      <div className="row-actions">
+                        {b.model_id && b.calibration_method !== "none" && b.metrics.split !== "test" && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => void handleApplyThreshold(b.id)}
+                          >
+                            Apply Thr
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => void handleDelete(b.id)}
+                        >
+                          Del
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

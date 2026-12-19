@@ -885,3 +885,34 @@ def delete_benchmark(benchmark_id: str, db: Session = Depends(get_db)) -> dict[s
     db.delete(rec)
     db.commit()
     return {"status": "deleted", "id": benchmark_id}
+
+
+@router.post("/benchmarks/{benchmark_id}/apply-threshold", response_model=ModelOut)
+def apply_benchmark_threshold_to_model(
+    benchmark_id: str, db: Session = Depends(get_db)
+) -> ModelOut:
+    """Promote a validation-split benchmark threshold onto its associated model record."""
+    bm = db.query(BenchmarkRunRecord).filter(BenchmarkRunRecord.id == benchmark_id).first()
+    if bm is None:
+        raise HTTPException(status_code=404, detail="Benchmark run not found.")
+    if not bm.model_id:
+        raise HTTPException(status_code=400, detail="Benchmark run is not linked to a model.")
+    metrics = json.loads(bm.metrics_json or "{}")
+    if metrics.get("split") == "test":
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot promote a threshold derived from the held-out 'test' split.",
+        )
+    if bm.calibration_method == "none":
+        raise HTTPException(
+            status_code=400,
+            detail="Benchmark run does not contain a validation-selected threshold.",
+        )
+    model_rec = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == bm.model_id).first()
+    if model_rec is None:
+        raise HTTPException(status_code=404, detail="Associated reference model not found.")
+    model_rec.threshold = float(bm.threshold_used)
+    model_rec.score_is_calibrated = False  # Youden/F1 threshold is NOT probability calibration
+    db.commit()
+    db.refresh(model_rec)
+    return _serialize_model(model_rec)

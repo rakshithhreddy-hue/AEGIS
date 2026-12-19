@@ -7,8 +7,8 @@
 
 ## Verified Command Results
 - **Ruff (`.\backend\.venv\Scripts\ruff.exe check backend/src backend/tests`)**: **EXIT 0** (`All checks passed!`)
-- **Pytest (`.\backend\.venv\Scripts\pytest.exe backend/tests -v`)**: **EXIT 0** (**15 passed, 0 failed, 0 skipped, 1 warning** in 17.40s)
-- **Frontend Production Build (`npm run build` / `tsc -b && vite build`)**: Verified below after `task-210` completes.
+- **Pytest (`.\backend\.venv\Scripts\pytest.exe backend/tests -v`)**: **EXIT 0** (**15 passed, 0 failed, 0 skipped, 1 warning** in 14.82s)
+- **Frontend Production Build (`npm run build` / `tsc -b && vite build`)**: **EXIT 0** (`dist/assets/index-DEXTbdZn.js`, built in 892ms)
 - **Live Browser E2E (`scripts/verify_e2e.py` via Microsoft Edge headless, isolated `AEGIS_ROOT=.cache/e2e_root`)**: **7/7 tabs exercised and screenshots saved** under `docs/evidence/e2e/` (`01_system.png` .. `07_history.png`), **0 unexpected HTTP errors**.
 - **MobileNetV3-Small Neural CPU Benchmark (`mobilenet_v3_small_v1`)**:
   - Official ImageNet weights cached strictly inside `F:\ENGINEERING PROJECTS\AEGIS\.cache\torch\hub\checkpoints\mobilenet_v3_small-047dcff4.pth`
@@ -28,8 +28,8 @@
 - Added automated Playwright E2E script [scripts/verify_e2e.py](file:///F:/ENGINEERING%20PROJECTS/AEGIS/scripts/verify_e2e.py) (uses host Microsoft Edge, zero browser binary download, isolated `.cache/e2e_root`).
 - Added model deactivation lifecycle (`deactivate_model()`, `POST /api/v1/models/{id}/deactivate`, `api.deactivateModel()`, and `Deactivate` UI button in Models tab).
 - Enhanced Spatial Investigation viewer in `frontend/src/App.tsx`: `1.0x–3.0x` zoom controls, `Reset`, side-by-side `Compare Original` view, and interactive `Detected Regions` row selection highlighting.
+- Added validation-only threshold promotion (`POST /api/v1/benchmarks/{id}/apply-threshold`, `api.applyBenchmarkThreshold()`, `Apply Thr` button in `BenchmarksTab.tsx`) with guard rejecting held-out `test`-split thresholds and preserving `score_is_calibrated = False`.
 
 ## Remaining Work / Exact Next Task
-1. Download/verify `resnet18_v1` weights when free RAM permits (>2 GB recommended).
+1. Download/verify `resnet18_v1` weights when free RAM permits (>2 GB recommended; currently `1.46 GB` free).
 2. Register and benchmark against a real, permitted public industrial anomaly dataset (e.g., VisA or MVTec AD subset) with pixel-level masks and record genuine industrial metrics separately from synthetic test metrics.
-3. Add **uncalibrated vs validation-calibrated** model threshold promotion workflow (saving a `val`-split Youden/F1 threshold back onto a model record).

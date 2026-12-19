@@ -257,6 +257,16 @@ def test_real_dataset_benchmark_and_manifest(client: TestClient, tmp_path: Path)
     assert test_bm.status_code == 201, test_bm.text
     assert test_bm.json()["auroc"] == 1.0
 
+    # Promoting a threshold from 'test' split must be rejected
+    bad_promo = client.post(f"/api/v1/benchmarks/{test_bm.json()['id']}/apply-threshold")
+    assert bad_promo.status_code == 400
+
+    # Promoting a threshold from 'val' split succeeds and preserves uncalibrated flag
+    good_promo = client.post(f"/api/v1/benchmarks/{val_bm.json()['id']}/apply-threshold")
+    assert good_promo.status_code == 200, good_promo.text
+    assert good_promo.json()["threshold"] == pytest.approx(val_bm.json()["threshold_used"], rel=1e-3)
+    assert good_promo.json()["score_is_calibrated"] is False
+
 
 def test_clean_corrupt_image_error_message(client: TestClient):
     res = client.post(
