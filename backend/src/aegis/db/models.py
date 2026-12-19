@@ -1,0 +1,94 @@
+"""SQLAlchemy ORM models for AEGIS persistence."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _uuid() -> str:
+    return uuid.uuid4().hex
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class ReferenceModelRecord(Base):
+    """Represents a trained/fitted normal-reference anomaly detection model."""
+
+    __tablename__ = "reference_models"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    algorithm: Mapped[str] = mapped_column(String(40), nullable=False)  # padim_lite | patchcore_lite
+    feature_extractor: Mapped[str] = mapped_column(String(40), nullable=False)
+    image_size: Mapped[int] = mapped_column(Integer, default=256)
+    status: Mapped[str] = mapped_column(String(24), default="untrained")  # untrained | ready | failed
+    artifact_path: Mapped[str] = mapped_column(Text, default="")
+    reference_count: Mapped[int] = mapped_column(Integer, default=0)
+    threshold: Mapped[float] = mapped_column(Float, default=0.0)
+    score_mean: Mapped[float] = mapped_column(Float, default=0.0)
+    score_std: Mapped[float] = mapped_column(Float, default=0.0)
+    score_max: Mapped[float] = mapped_column(Float, default=0.0)
+    score_is_calibrated: Mapped[bool] = mapped_column(Boolean, default=False)
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    metrics_json: Mapped[str] = mapped_column(Text, default="{}")
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class InspectionRecord(Base):
+    """Stores a static-image inspection, quality report, anomaly score, and evidence paths."""
+
+    __tablename__ = "inspections"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    model_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("reference_models.id", ondelete="SET NULL"), nullable=True
+    )
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    stored_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    image_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # Quality gating
+    quality_passed: Mapped[bool] = mapped_column(Boolean, default=True)
+    quality_json: Mapped[str] = mapped_column(Text, default="{}")
+
+    # Anomaly detection output
+    status: Mapped[str] = mapped_column(String(32), default="completed")  # completed | abstained | quality_only | error
+    abstained: Mapped[bool] = mapped_column(Boolean, default=False)
+    abstention_reason: Mapped[str] = mapped_column(Text, default="")
+    review_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    anomaly_detected: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    threshold_used: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score_is_calibrated: Mapped[bool] = mapped_column(Boolean, default=False)
+    inference_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    region_count: Mapped[int] = mapped_column(Integer, default=0)
+    anomalous_area_ratio: Mapped[float] = mapped_column(Float, default=0.0)
+    regions_json: Mapped[str] = mapped_column(Text, default="[]")
+    provenance_json: Mapped[str] = mapped_column(Text, default="{}")
+
+    # Derived visual artifacts (relative paths under data/)
+    original_rel_path: Mapped[str] = mapped_column(Text, default="")
+    heatmap_rel_path: Mapped[str] = mapped_column(Text, default="")
+    overlay_rel_path: Mapped[str] = mapped_column(Text, default="")
+    mask_rel_path: Mapped[str] = mapped_column(Text, default="")
+    report_rel_path: Mapped[str] = mapped_column(Text, default="")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

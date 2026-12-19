@@ -1,0 +1,96 @@
+export interface ModelItem {
+  id: string;
+  name: string;
+  description: string;
+  algorithm: string;
+  feature_extractor: string;
+  image_size: number;
+  status: string;
+  reference_count: number;
+  threshold: number;
+  score_mean: number;
+  score_std: number;
+  score_max: number;
+  score_is_calibrated: boolean;
+  metrics: Record<string, unknown>;
+  config: Record<string, unknown>;
+  error_message: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RegionItem {
+  region_id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  area_px: number;
+  relative_area: number;
+  peak_score: number;
+  mean_score: number;
+}
+
+export interface QualityInfo {
+  passed: boolean;
+  metrics: Record<string, number>;
+  warnings: string[];
+  rejection_reasons: string[];
+  recommendations: string[];
+}
+
+export interface InspectionItem {
+  id: string;
+  model_id: string | null;
+  original_filename: string;
+  image_hash: string;
+  is_duplicate: boolean;
+  content_type: string;
+  width: number;
+  height: number;
+  file_size_bytes: number;
+  quality_passed: boolean;
+  quality: QualityInfo;
+  status: "completed" | "abstained" | "quality_only" | "error";
+  abstained: boolean;
+  abstention_reason: string;
+  review_required: boolean;
+  anomaly_detected: boolean | null;
+  anomaly_score: number | null;
+  threshold_used: number | null;
+  score_is_calibrated: boolean;
+  inference_ms: number | null;
+  region_count: number;
+  anomalous_area_ratio: number;
+  regions: RegionItem[];
+  provenance: Record<string, unknown>;
+  artifacts: {
+    original: string | null;
+    heatmap: string | null;
+    overlay: string | null;
+    mask: string | null;
+    report: string | null;
+  };
+  created_at: string;
+}
+
+export interface HardwareInfo {
+  os: string;
+  python: string;
+  cpu_count_physical: number;
+  cpu_count_logical: number;
+  ram_total_gb: number;
+  ram_available_gb: number;
+  ram_percent_used: number;
+  disk_free_gb: number;
+  disk_total_gb: number;
+  gpu: {
+    available: boolean;
+    device: string;
+    name: string | null;
+    vram_mb: number | null;
+  };
+  recommended_device: string;
+  low_memory_mode: boolean;
+  aegis_root: string;
+}

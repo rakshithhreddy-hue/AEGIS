@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+backend/.venv/
+.venv/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local caches and temp
+.cache/
+logs/
+*.log
+
+# Data & runtime artifacts (keep structure via .gitkeep if needed)
+data/uploads/*
+data/derived/*
+data/reports/*
+data/db/*
+data/models/*
+data/features/*
+data/exports/*
+data/datasets/*
+!data/**/.gitkeep
+
+# Secrets & local env
+.env
+*.local
