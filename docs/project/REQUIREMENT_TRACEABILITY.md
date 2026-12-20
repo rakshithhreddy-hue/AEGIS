@@ -2,9 +2,9 @@
 
 - **Historical Milestone Baseline (preserved)**: `11 / 13` (`84.6%`) — see commit `04472f2`.
 - **Expanded Industrial Mandatory Requirement Inventory**: **24 requirements (`AEGIS-REQ-01` .. `AEGIS-REQ-24`)**
-- **Verified**: **20 / 24 (83.3%)**
-- **Partially Verified**: **2 / 24** (`AEGIS-REQ-07` ResNet18 deferred at 0.99 GB free RAM; `AEGIS-REQ-13` dataset licensing docs complete, awaits user approval for real subset)
-- **Experimental**: **2 / 24** (`AEGIS-REQ-14` `structural.py` layout checker + visual annotation; `AEGIS-REQ-15` `novelty.py` lightweight OOD/disagreement engine)
+- **Verified**: **21 / 24 (87.5%)**
+- **Partially Verified**: **1 / 24** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` free RAM hosts; MobileNetV3-Small verified on real VisA PCB1)
+- **Experimental**: **2 / 24** (`AEGIS-REQ-14` `structural.py` evaluated on PCB1; `AEGIS-REQ-15` `novelty.py` evaluated on PCB1)
 - **Critical / High Open Defects**: `0`
 
 | Req ID | Description | Priority | Phase | Implementation | Tests / Evidence | Status |
@@ -21,7 +21,7 @@
 | AEGIS-REQ-10 | High-resolution overlap-aware tiling & Hann reconstruction | Mandatory | 4 | `engines/preprocessing.py` (`tile_image`, `stitch_tile_scores`) | `test_tiling_and_overlap_stitch_non_square` | VERIFIED |
 | AEGIS-REQ-11 | Dataset manifests, SHA-256 integrity, duplicate & leakage detection | Mandatory | 2 | `engines/datasets.py`, `api/routes.py` | `test_dataset_manifest_and_leakage`, `04_datasets.png` | VERIFIED |
 | AEGIS-REQ-12 | Image-level & pixel-level evaluation metrics (incl. Pixel-AP, AU-PRO) + CLI JSON/CSV | Mandatory | 5 | `engines/evaluation.py`, `scripts/run_benchmark.py` | `test_evaluation_and_calibration`, `test_pixel_metrics_and_threshold_sweep`, `test_pixel_ap_and_pro_auc`, `test_benchmark_cli_writes_csv` | VERIFIED |
-| AEGIS-REQ-13 | Real permitted industrial dataset benchmark (VisA/MVTec AD) | Mandatory | 3+ | `api/routes.py`, `scripts/run_benchmark.py`, `data/datasets/` | Pipeline verified on synthetic dataset; `data/datasets/` currently empty awaiting permitted real subset | PARTIALLY VERIFIED |
+| AEGIS-REQ-13 | Real permitted industrial dataset benchmark (VisA PCB1, CC BY 4.0) | Mandatory | 9 | `scripts/prepare_visa_pcb1.py`, `scripts/run_benchmark.py`, `docs/research/VISA_PCB1_BENCHMARK_REPORT.md` | `test_visa_adapter.py`, real `test` AUROC `1.0000` (MobileNetV3-Small) vs `0.6833` (texture) | VERIFIED |
 | AEGIS-REQ-14 | Structural component-layout anomaly checker + visual annotation | Research | 7 | `engines/structural.py` | `test_structural_layout_checker_detects_missing_extra_displaced`, `test_structural_checker_scale_lighting_and_errors`, `test_structural_annotation_and_empty_foreground` | EXPERIMENTAL |
 | AEGIS-REQ-15 | Lightweight open-world novelty & model-disagreement engine (reuses existing embeddings; WinCLIP/CLIP deferred at <2 GB free RAM) | Research | 8 | `engines/novelty.py`, `docs/research/PHASE_5_RESEARCH.md` | `test_lightweight_novelty_and_disagreement` | EXPERIMENTAL |
 | AEGIS-REQ-16 | Reliability states, abstention, human review notes | Mandatory | 2b | `services/inspection.py`, `App.tsx` | `test_model_lifecycle_integrity_and_review`, live E2E review save | VERIFIED |

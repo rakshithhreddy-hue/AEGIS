@@ -1,23 +1,15 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-20T13:21+05:30`
-**Project Root (ONLY authorised location)**: `F:\ENGINEERING PROJECTS\AEGIS`
+**Last Updated**: `2026-12-20T19:26+05:30`
+**Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
 **Branch**: `master` (local commits only — **NOT pushed** to GitHub)
 
-## Mandatory Incoming Handshake
-1. Run `git status` and `git log -n 8 --oneline`.
-2. Read `AGENTS.md`, `docs/handovers/LIVE_PROGRESS.md`, `CURRENT_PHASE.md`, `PHASE_HISTORY.md`, `REQUIREMENT_TRACEABILITY.md`, and `DEFECT_REGISTER.md`.
-3. Run `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\doctor.ps1"`.
-4. Never reset/discard/stash changes or push to GitHub without explicit user approval.
-
 ## Verified State
-- `scripts/verify_all.ps1`: **EXIT 0** — Ruff 0, Pytest **27 passed, 0 failed, 0 skipped, 1 warning** (18.67s), Frontend build **1.30s**.
-- `mobilenet_v3_small-047dcff4.pth` (`9.83 MB`) cached & verified on CPU. `resnet18_v1` deferred (`0.99 GB` free RAM).
-- Dataset licensing research complete (`PHASE_6_DATASET_RESEARCH.md`, `DATASET_LICENSING_MATRIX.md`, `DATASET_SELECTION_RECOMMENDATION.md`).
-- Experimental modules ready and unit-tested: `engines/structural.py` (layout + visual annotation) and `engines/novelty.py` (lightweight OOD + model disagreement).
-- `scripts/run_benchmark.py` supports image+pixel metrics (AUROC, AP, AU-PRO, IoU, Dice), `--output`, `--csv`, and `process_rss_mb`.
+- **Real VisA PCB1 Benchmark Complete**: `data/datasets/VisA_20220922.tar` (SHA-256 `2eb8690c803ab37de0324772964100169ec8ba1fa3f7e94291c9ca673f40f362`, **CC BY 4.0**) safely extracted (`pcb1` only) to `data/datasets/visa_pcb1_raw/` and adapted to leak-free `data/datasets/visa_pcb1/`. Original archive preserved intact.
+- **`mobilenet_v3_small_v1` + `patchcore_lite`** (held-out `test`, `n=60`): Image AUROC **`1.0000`**, AP **`1.0000`**, Precision **`1.0000`**, Recall `0.7667`, F1 `0.8679`, FPR **`0.0000`**, Pixel AUROC `0.8792`, Pixel AP `0.1241`, AU-PRO `0.5839`, latency **`25.30 ms`**, RSS `402.5 MB`.
+- **`multiscale_texture_v1` + `patchcore_lite`** (held-out `test`, `n=60`): Image AUROC `0.6833`, AP `0.7297`, F1 `0.6479`, Pixel AUROC `0.8923`, Pixel AP `0.2072`, AU-PRO `0.6305`, latency `69.26 ms`, RSS `139.6 MB`.
+- **`scripts/verify_all.ps1`**: **EXIT 0** — Ruff `0`, Pytest **29/29 passed**, Frontend build `925ms`.
+- **Requirement Inventory**: **21 / 24 (87.5%) verified**, `0` critical/high open defects.
 
-## Remaining Gated Items
-1. User decision on permitted real industrial dataset subset placed inside `data/datasets/` (VisA `pcb1` or MVTec AD category).
-2. Verify `resnet18_v1` only when free RAM > `2.0 GB`.
-3. Evaluate experimental `structural.py` and `novelty.py` on real industrial categories (e.g., MVTec LOCO AD) once licensed.
+## Next Recommended Task
+Evaluate higher-resolution (`512px`, `grid_size=32`, overlap-aware tiling) inference on VisA PCB1 to raise pixel IoU/Dice and AU-PRO, and add a recall-focused validation threshold option to reduce false negatives.
