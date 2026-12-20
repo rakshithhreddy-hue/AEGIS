@@ -248,6 +248,21 @@ export default function App() {
     }
   };
 
+  const handleVerifyModel = async (id: string) => {
+    setTrainError(null);
+    setTrainSuccess(null);
+    try {
+      const res = await api.verifyModel(id);
+      if (res.integrity_ok) {
+        setTrainSuccess(`Model "${res.name}" SHA-256 verified (${res.actual_sha256.slice(0, 12)}…).`);
+      } else {
+        setTrainError(`Model "${res.name}" integrity check FAILED: ${res.reason}`);
+      }
+    } catch (err) {
+      setTrainError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleThresholdSave = async (id: string) => {
     const val = Number(thrDrafts[id]);
     if (Number.isNaN(val) || val <= 0) {
@@ -445,16 +460,34 @@ export default function App() {
                           <span className="badge badge-warn">HUMAN REVIEW REQUIRED</span>
                         )}
                       </div>
-                      {activeInspection.artifacts.report && (
+                      <div className="row-actions">
+                        {activeInspection.artifacts.report && (
+                          <a
+                            className="btn btn-sm"
+                            href={activeInspection.artifacts.report}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            JSON Report
+                          </a>
+                        )}
                         <a
                           className="btn btn-sm"
-                          href={activeInspection.artifacts.report}
+                          href={api.inspectionExportUrl(activeInspection.id, "csv")}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Download JSON Report
+                          Regions CSV
                         </a>
-                      )}
+                        <a
+                          className="btn btn-sm"
+                          href={api.inspectionExportUrl(activeInspection.id, "bundle")}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Evidence ZIP
+                        </a>
+                      </div>
                     </div>
 
                     <div
@@ -941,6 +974,14 @@ export default function App() {
                                     onClick={() => void handleDeactivateModel(m.id)}
                                   >
                                     Deactivate
+                                  </button>
+                                )}
+                                {m.status === "ready" && (
+                                  <button
+                                    className="btn btn-sm"
+                                    onClick={() => void handleVerifyModel(m.id)}
+                                  >
+                                    Verify
                                   </button>
                                 )}
                                 <button

@@ -1,18 +1,21 @@
 # AEGIS — Current Phase
 
-- **Phase**: Phase 2 — Full-Stack Integration Milestone (Recovered & Verified)
-- **Previous Verified Commit**: `58bf108` (`feat(aegis): integrate dataset and benchmark persistence, APIs, and traversal confinement`)
-- **Recovery Timestamp**: `2026-12-19T17:24+05:30`
-- **Status**: All backend static checks, all 13 backend tests, frontend TypeScript/Vite production build, and API smoke checks pass.
+- **Phase**: Phase 4 — Pixel Metrics, Tiling, Evidence Exports, Model Integrity Verify & Ops Automation
+- **Previous Verified Commit**: `04472f2`
+- **Timestamp**: `2026-12-20T12:06+05:30`
+- **Expanded Industrial Requirement Inventory**: **19 / 24 verified (79.2%)** (historical 11/13 = 84.6% preserved)
+- **Host Resources**: `7.83 GB RAM total`, **`1.10 GB free`**, `180.91 GB free` on `F:`
 
-## Verified Milestone Scope
-- Model lifecycle (`untrained` -> `fit` -> `ready` -> `activate`) and SHA-256 artifact integrity verification
-- Inspection reliability states (`normal`, `anomalous`, `uncertain`, `unusable_image`, `processing_failed`) and human review notes
-- Bounded sequential batch processing (`Semaphore(1)`, max 50 images, cancellation, restart recovery) and JSON/CSV exports
-- Dataset manifest registration with SHA-256 duplicate/cross-split leakage detection and path confinement
-- Real-dataset benchmark execution with split-leakage prevention (`val`-only threshold tuning)
-- 7-tab React/TypeScript frontend (`Inspect`, `Batch`, `Datasets`, `Models`, `Benchmarks`, `History`, `System`)
-- CPU-only PyTorch runtime installed (`torch 2.16.0+cpu`, `torchvision 0.29.2+cpu`) with pluggable lazy-loaded extractor interface (`multiscale_texture_v1` baseline verified; neural weights not yet cached or tested end-to-end)
+## Completed in Phase 4
+- Added `evaluate_pixel_metrics()` (pixel AUROC, IoU, Dice, precision, recall) and `threshold_sweep()` in `backend/src/aegis/engines/evaluation.py`.
+- Added overlap-aware `tile_image()` and Hann-weighted `stitch_tile_scores()` in `backend/src/aegis/engines/preprocessing.py`.
+- Added `verify_model_integrity()` + `GET /api/v1/models/{model_id}/verify` (verifies artifact presence & SHA-256 without deserializing untrusted pickle) + `Verify` button in Models tab.
+- Added `GET /api/v1/inspections/{id}/export/csv` (detected regions CSV) and `GET /api/v1/inspections/{id}/export/bundle` (ZIP evidence package with `original`, `heatmap`, `overlay`, `mask`, `report.json`, `regions.csv`) + buttons in Inspect tab.
+- Added unified Windows automation scripts: `scripts/verify_all.ps1`, `scripts/backup.ps1`, `scripts/restore.ps1` (drill verified with SHA-256 into `.cache/restore_staging`).
+- Added `backend/tests/test_advanced_capabilities.py`.
 
-## Next Phase Gate
-Execute live browser E2E verification across all 7 tabs, then evaluate whether to cache/benchmark `mobilenet_v3_small_v1` or `resnet18_v1` on a permitted local dataset within the host's RAM budget.
+## Remaining Open Gates
+1. `AEGIS-REQ-07`: `resnet18_v1` weights deferred (only `1.10 GB` free RAM; `mobilenet_v3_small_v1` is cached & verified at `9.83 MB`).
+2. `AEGIS-REQ-13`: `data/datasets/` awaits a real permitted industrial dataset subset (e.g., VisA or MVTec AD).
+3. `AEGIS-REQ-14` / `AEGIS-REQ-15`: Logical/structural and open-world zero-shot anomaly research (deferred post-dataset).
+4. `AEGIS-REQ-23`: Clean-room fresh install drill.

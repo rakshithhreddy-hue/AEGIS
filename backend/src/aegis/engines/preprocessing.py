@@ -101,3 +101,79 @@ def inverse_map_score_map(score_map: np.ndarray, meta: TransformMeta) -> np.ndar
     if not np.all(np.isfinite(restored)):
         restored = np.nan_to_num(restored, nan=0.0, posinf=0.0, neginf=0.0)
     return restored
+
+
+@dataclass(frozen=True)
+class TileSpec:
+    """Original-image bounding box for one extracted high-resolution tile."""
+
+    tile_id: int
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+def tile_image(
+    rgb_array: np.ndarray,
+    tile_size: int = 256,
+    overlap: float = 0.25,
+) -> tuple[list[np.ndarray], list[TileSpec]]:
+    """Slice an image into overlapping tiles covering 100% of original pixels."""
+    if tile_size < 32:
+        raise ValueError(f"tile_size must be >= 32, got {tile_size}.")
+    if not (0.0 <= overlap < 0.75):
+        raise ValueError(f"overlap must be in [0.0, 0.75), got {overlap}.")
+
+    orig_h, orig_w = rgb_array.shape[:2]
+    eff_tile = min(tile_size, orig_w, orig_h)
+    stride = max(1, round(eff_tile * (1.0 - overlap)))
+
+    xs = list(range(0, max(1, orig_w - eff_tile + 1), stride))
+    ys = list(range(0, max(1, orig_h - eff_tile + 1), stride))
+    if xs[-1] + eff_tile < orig_w:
+        xs.append(orig_w - eff_tile)
+    if ys[-1] + eff_tile < orig_h:
+        ys.append(orig_h - eff_tile)
+
+    tiles: list[np.ndarray] = []
+    specs: list[TileSpec] = []
+    tid = 0
+    for y in ys:
+        for x in xs:
+            tiles.append(rgb_array[y : y + eff_tile, x : x + eff_tile].copy())
+            specs.append(TileSpec(tile_id=tid, x=x, y=y, width=eff_tile, height=eff_tile))
+            tid += 1
+    return tiles, specs
+
+
+def stitch_tile_scores(
+    tile_scores: list[np.ndarray],
+    specs: list[TileSpec],
+    orig_height: int,
+    orig_width: int,
+) -> np.ndarray:
+    """Blend overlapping tile score maps into `(orig_height, orig_width)` using Hann weights."""
+    if not tile_scores or len(tile_scores) != len(specs):
+        raise ValueError("tile_scores and specs must be non-empty and of equal length.")
+
+    acc = np.zeros((orig_height, orig_width), dtype=np.float64)
+    w_acc = np.zeros((orig_height, orig_width), dtype=np.float64)
+
+    for smap, spec in zip(tile_scores, specs, strict=True):
+        resized = cv2.resize(
+            smap.astype(np.float32),
+            (spec.width, spec.height),
+            interpolation=cv2.INTER_LINEAR,
+        )
+        wy = np.hanning(spec.height + 2)[1:-1] if spec.height > 1 else np.ones(1)
+        wx = np.hanning(spec.width + 2)[1:-1] if spec.width > 1 else np.ones(1)
+        weight = np.outer(wy, wx).astype(np.float64) + 1e-4
+
+        y2 = spec.y + spec.height
+        x2 = spec.x + spec.width
+        acc[spec.y : y2, spec.x : x2] += resized.astype(np.float64) * weight
+        w_acc[spec.y : y2, spec.x : x2] += weight
+
+    stitched = np.divide(acc, w_acc, out=np.zeros_like(acc), where=w_acc > 0)
+    return stitched.astype(np.float32)

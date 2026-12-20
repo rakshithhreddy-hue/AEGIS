@@ -54,6 +54,18 @@ export const api = {
     fetch(`${BASE}/models/${id}/activate`, { method: "POST" }).then(parseJson<ModelItem>),
   deactivateModel: (id: string) =>
     fetch(`${BASE}/models/${id}/deactivate`, { method: "POST" }).then(parseJson<ModelItem>),
+  verifyModel: (id: string) =>
+    fetch(`${BASE}/models/${id}/verify`).then(
+      parseJson<{
+        model_id: string;
+        name: string;
+        status: string;
+        integrity_ok: boolean;
+        reason: string;
+        expected_sha256: string;
+        actual_sha256: string;
+      }>
+    ),
   updateThreshold: (id: string, threshold: number) =>
     fetch(`${BASE}/models/${id}/threshold`, {
       method: "PATCH",
@@ -78,6 +90,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(parseJson<InspectionItem>),
+  inspectionExportUrl: (id: string, fmt: "csv" | "bundle") =>
+    `${BASE}/inspections/${id}/export/${fmt}`,
 
   listBatches: () => fetch(`${BASE}/batches`).then(parseJson<BatchJobItem[]>),
   getBatch: (id: string) => fetch(`${BASE}/batches/${id}`).then(parseJson<BatchJobItem>),

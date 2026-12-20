@@ -1,21 +1,14 @@
 # AEGIS — Continuation Starter Prompt
 
-Resume development of **AEGIS — Spatial Intelligence** at:
-`F:\ENGINEERING PROJECTS\AEGIS`
+Resume **AEGIS — Spatial Intelligence** at `F:\ENGINEERING PROJECTS\AEGIS`.
 
-Before making changes:
-1. Read `docs/handovers/LIVE_PROGRESS.md`, `docs/handovers/CURRENT_PHASE.md`, `docs/handovers/AGENT_HANDOVER.md`, and `docs/quality/DEFECT_REGISTER.md`.
-2. Run `git status` and `git log -n 5 --oneline` to verify the repository matches the handover.
-3. Dot-source `scripts/env.ps1` in PowerShell so all pip/torch/hf/npm/tmp caches stay inside `F:\ENGINEERING PROJECTS\AEGIS\.cache`.
-4. Current verified baseline: FastAPI backend + SQLite + 7-tab React 19/TypeScript/Vite frontend (`Inspect`, `Batch`, `Datasets`, `Models`, `Benchmarks`, `History`, `System`) + `backend/.venv` with `torch 2.16.0+cpu` and `torchvision 0.29.2+cpu`.
-   - `ruff check backend/src backend/tests`: exit 0 (`All checks passed!`)
-   - `pytest backend/tests -v`: exit 0 (`13 passed, 0 failed, 1 warning`)
-   - `npm run build` (`tsc -b && vite build`): exit 0
-5. Continue from the "Exact Next Task" recorded in `LIVE_PROGRESS.md`: run Playwright browser E2E verification across all 7 UI tabs against the live local backend and frontend.
+1. Read `AGENTS.md`, `docs/handovers/LIVE_PROGRESS.md`, `docs/handovers/CURRENT_PHASE.md`, `docs/handovers/PHASE_HISTORY.md`, and `docs/project/REQUIREMENT_TRACEABILITY.md`.
+2. Run `git status` and `git log -n 5 --oneline`.
+3. Run `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\verify_all.ps1"` to verify Ruff, Pytest, and Frontend production build.
+4. Current verified baseline: Phase 4 complete (**19/24 = 79.2%** of expanded industrial inventory verified; historical `11/13 = 84.6%` preserved), MobileNetV3-Small CPU verified, pixel-level metrics & Hann tiling ready, evidence ZIP/CSV exports ready, model `/verify` endpoint ready, backup/restore drill verified.
+5. Next unblocked tasks:
+   - Benchmark on a permitted real industrial dataset subset placed in `data/datasets/` (VisA or MVTec AD).
+   - Verify `resnet18_v1` when free RAM > 2 GB.
+   - Run a clean-room fresh install drill.
 
-Constraints:
-- Static images only (no video / VIGIL).
-- All project files, venvs, caches, databases, models, logs, and uploads must remain inside `F:\ENGINEERING PROJECTS\AEGIS`.
-- Hardware: i7-10750H, ~7.83 GB RAM, GTX 1650 Max-Q 4 GB VRAM — preserve CPU fallback, lazy loading, bounded concurrency (`Semaphore(1)`), and memory-aware processing.
-- Do not push to GitHub without explicit user authorisation.
-- Never fabricate anomaly scores, benchmarks, or citations.
+Constraints: image-only, strictly inside `F:\ENGINEERING PROJECTS\AEGIS`, do not push to GitHub without explicit approval, never fabricate metrics/datasets/confidence scores.

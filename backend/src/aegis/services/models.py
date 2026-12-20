@@ -239,3 +239,51 @@ def deactivate_model(db: Session, model_id: str) -> ReferenceModelRecord:
     db.commit()
     db.refresh(target)
     return target
+
+
+def verify_model_integrity(
+    db: Session, settings: Settings, model_id: str
+) -> dict[str, Any]:
+    """Verify artifact existence and SHA-256 checksum without deserializing untrusted pickle."""
+    rec = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+    if rec is None:
+        raise ValueError(f"Reference model '{model_id}' not found.")
+
+    if rec.status != "ready" or not rec.artifact_path:
+        return {
+            "model_id": rec.id,
+            "name": rec.name,
+            "status": rec.status,
+            "integrity_ok": False,
+            "reason": f"Model is not ready (status={rec.status}).",
+            "expected_sha256": rec.artifact_sha256 or "",
+            "actual_sha256": "",
+        }
+
+    artifact = ensure_within_root(settings.data_dir / rec.artifact_path, root=settings.root)
+    if not artifact.exists():
+        return {
+            "model_id": rec.id,
+            "name": rec.name,
+            "status": rec.status,
+            "integrity_ok": False,
+            "reason": "Model artifact file is missing on disk.",
+            "expected_sha256": rec.artifact_sha256 or "",
+            "actual_sha256": "",
+        }
+
+    actual = _sha256_file(artifact)
+    expected = rec.artifact_sha256 or ""
+    ok = bool(expected) and (actual == expected)
+    return {
+        "model_id": rec.id,
+        "name": rec.name,
+        "status": rec.status,
+        "integrity_ok": ok,
+        "reason": "Checksum verified." if ok else (
+            "No expected SHA-256 recorded." if not expected else "SHA-256 mismatch detected."
+        ),
+        "expected_sha256": expected,
+        "actual_sha256": actual,
+        "artifact_size_bytes": artifact.stat().st_size,
+    }

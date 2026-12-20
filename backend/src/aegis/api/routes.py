@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import time
+import zipfile
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from aegis import __version__
@@ -53,6 +56,7 @@ from aegis.services.models import (
     fit_existing_model,
     model_cache,
     train_reference_model,
+    verify_model_integrity,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -353,6 +357,15 @@ def deactivate_reference_model(model_id: str, db: Session = Depends(get_db)) -> 
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/models/{model_id}/verify")
+def verify_reference_model_integrity(model_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        return verify_model_integrity(db, settings, model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.patch("/models/{model_id}/threshold", response_model=ModelOut)
 def update_model_threshold(
     model_id: str,
@@ -485,6 +498,91 @@ def get_inspection_artifact(inspection_id: str, kind: str, db: Session = Depends
     if not resolved.exists():
         raise HTTPException(status_code=404, detail="Artifact file missing on disk.")
     return FileResponse(resolved, media_type=media_type, filename=resolved.name)
+
+
+def _regions_csv(rec: InspectionRecord) -> str:
+    regions = json.loads(rec.regions_json or "[]")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "inspection_id",
+            "region_id",
+            "x",
+            "y",
+            "width",
+            "height",
+            "area_px",
+            "relative_area",
+            "peak_score",
+            "mean_score",
+        ]
+    )
+    for r in regions:
+        writer.writerow(
+            [
+                rec.id,
+                r.get("region_id"),
+                r.get("x"),
+                r.get("y"),
+                r.get("width"),
+                r.get("height"),
+                r.get("area_px"),
+                r.get("relative_area"),
+                r.get("peak_score"),
+                r.get("mean_score"),
+            ]
+        )
+    return buf.getvalue()
+
+
+@router.get("/inspections/{inspection_id}/export/csv")
+def export_inspection_regions_csv(inspection_id: str, db: Session = Depends(get_db)):
+    rec = db.query(InspectionRecord).filter(InspectionRecord.id == inspection_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Inspection not found.")
+    return PlainTextResponse(
+        content=_regions_csv(rec),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="inspection_{inspection_id}_regions.csv"'
+        },
+    )
+
+
+@router.get("/inspections/{inspection_id}/export/bundle")
+def export_inspection_bundle_zip(inspection_id: str, db: Session = Depends(get_db)):
+    settings = get_settings()
+    rec = db.query(InspectionRecord).filter(InspectionRecord.id == inspection_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Inspection not found.")
+
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        artifacts = [
+            ("original", rec.original_rel_path),
+            ("heatmap", rec.heatmap_rel_path),
+            ("overlay", rec.overlay_rel_path),
+            ("mask", rec.mask_rel_path),
+            ("report", rec.report_rel_path),
+        ]
+        for label, rel_path in artifacts:
+            if not rel_path:
+                continue
+            resolved = ensure_within_root(settings.data_dir / rel_path, root=settings.root)
+            if resolved.exists():
+                arcname = "report.json" if label == "report" else f"{label}{resolved.suffix}"
+                zf.write(resolved, arcname=arcname)
+        zf.writestr("regions.csv", _regions_csv(rec))
+
+    zbuf.seek(0)
+    return StreamingResponse(
+        zbuf,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="aegis_evidence_{inspection_id}.zip"'
+        },
+    )
 
 
 # --- Batch Inspection Endpoints ---

@@ -1,24 +1,19 @@
 # AEGIS — Agent Handover
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Recovered From**: Interrupted Antigravity session after commit `58bf108`
-- **Date**: `2026-12-19`
+- **Branch**: `master` (local commits only — **not pushed** to `origin/master`)
+- **Last Phase**: Phase 4 — Pixel Metrics, Tiling, Evidence Exports, Model Integrity Verify & Ops Automation
+- **Requirement Progress**: Historical `11/13 (84.6%)` preserved; full 24-requirement inventory at **19/24 (79.2%) verified**.
 
-## Summary of Recovery
-All uncommitted local changes from the interrupted session were preserved without reset/discard/stash, inspected file-by-file, minimally repaired where defective, verified end-to-end, documented, and committed locally (not pushed).
+## Key Entrypoints & Commands
+- Full verification: `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\verify_all.ps1"`
+- Non-destructive backup: `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\backup.ps1" -Label "checkpoint"`
+- Safe restore (staging): `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\restore.ps1" -BackupZip <path>`
+- Live 7-tab E2E: `.\backend\.venv\Scripts\python.exe scripts\verify_e2e.py`
+- Start dev: `.\scripts\start_dev.ps1`
 
-## Verification Results
-| Check | Command | Exit Code | Result |
-|---|---|---|---|
-| Ruff | `.\backend\.venv\Scripts\ruff.exe check backend/src backend/tests` | `0` | `All checks passed!` |
-| Pytest | `.\backend\.venv\Scripts\pytest.exe backend/tests -v` | `0` | `13 passed, 0 failed, 0 skipped, 1 warning` (9.32s) |
-| Frontend build | `cd frontend && npm run build` | `0` | `tsc -b && vite build` passed in 1.82s |
-| API smoke | `TestClient(create_app())` GETs on 8 core endpoints | `0` | All HTTP 200; 3 extractors reported |
-| PyTorch CPU | `import torch, torchvision` in `backend\.venv` | `0` | `torch 2.16.0+cpu`, `cuda: False`, `torchvision 0.29.2+cpu` |
-
-## Important Notes for Next Agent
-- `BatchTab.tsx`, `DatasetsTab.tsx`, and `BenchmarksTab.tsx` live directly under `frontend/src/` (not `frontend/src/components/`).
-- `AGENTS.md` is not present in the repository root.
-- Do not push to `origin/master` without explicit user authorisation.
-- Neural extractor weights (`resnet18_v1`, `mobilenet_v3_small_v1`) are **not** yet downloaded in `.cache/torch`. Keep `multiscale_texture_v1` as the guaranteed lightweight fallback.
-- Exact next task: run Playwright browser E2E checks across all 7 UI tabs against the live local app.
+## Important Constraints
+- Static images only (no video / VIGIL / hardware).
+- Keep all AEGIS files strictly inside `F:\ENGINEERING PROJECTS\AEGIS`.
+- Do not push to GitHub without explicit user authorisation.
+- Host RAM was `1.10 GB free` during Phase 4 — keep `mobilenet_v3_small_v1` (`9.83 MB`) as the verified neural extractor and defer `resnet18_v1` until free RAM > 2 GB.

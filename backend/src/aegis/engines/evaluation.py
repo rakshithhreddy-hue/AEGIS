@@ -133,3 +133,84 @@ def select_validation_threshold(
         }
 
     raise ValueError(f"Unsupported calibration method '{method}'. Use 'youden' or 'f1'.")
+
+
+@dataclass(frozen=True)
+class PixelEvaluationMetrics:
+    pixel_count: int
+    anomalous_pixel_count: int
+    threshold: float
+    pixel_auroc: float | None
+    iou: float
+    dice: float
+    precision: float
+    recall: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def evaluate_pixel_metrics(
+    gt_mask: np.ndarray,
+    score_map: np.ndarray,
+    threshold: float,
+) -> PixelEvaluationMetrics:
+    """Compute genuine pixel-level localisation metrics from a binary GT mask and score map."""
+    y_true = (np.asarray(gt_mask) > 0).astype(np.int32).ravel()
+    y_score = np.asarray(score_map, dtype=np.float64).ravel()
+    if y_true.shape != y_score.shape or y_true.size == 0:
+        raise ValueError("gt_mask and score_map must have identical non-empty shapes.")
+    if not np.all(np.isfinite(y_score)):
+        raise ValueError("score_map contains non-finite (NaN/Inf) values.")
+
+    y_pred = (y_score >= float(threshold)).astype(np.int32)
+    both_classes = len(np.unique(y_true)) == 2
+    p_auroc = round(float(roc_auc_score(y_true, y_score)), 4) if both_classes else None
+
+    inter = int(np.sum((y_true == 1) & (y_pred == 1)))
+    union = int(np.sum((y_true == 1) | (y_pred == 1)))
+    pred_pos = int(np.sum(y_pred == 1))
+    true_pos = int(np.sum(y_true == 1))
+
+    iou = round(float(inter / union), 4) if union > 0 else 1.0
+    dice = round(float((2 * inter) / (pred_pos + true_pos)), 4) if (pred_pos + true_pos) > 0 else 1.0
+    prec = round(float(inter / pred_pos), 4) if pred_pos > 0 else 0.0
+    rec = round(float(inter / true_pos), 4) if true_pos > 0 else 0.0
+
+    return PixelEvaluationMetrics(
+        pixel_count=int(y_true.size),
+        anomalous_pixel_count=true_pos,
+        threshold=float(threshold),
+        pixel_auroc=p_auroc,
+        iou=iou,
+        dice=dice,
+        precision=prec,
+        recall=rec,
+    )
+
+
+def threshold_sweep(
+    labels: list[int] | np.ndarray,
+    scores: list[float] | np.ndarray,
+    steps: int = 9,
+) -> list[dict[str, float]]:
+    """Evaluate threshold stability across evenly spaced quantiles of observed scores."""
+    y_true = np.asarray(labels, dtype=np.int32)
+    y_score = np.asarray(scores, dtype=np.float64)
+    if y_true.shape != y_score.shape or y_true.size == 0 or steps < 2:
+        raise ValueError("Invalid inputs for threshold stability sweep.")
+    qs = np.linspace(0.1, 0.9, steps)
+    out: list[dict[str, float]] = []
+    for thr in np.unique(np.quantile(y_score, qs)):
+        ev = evaluate_predictions(y_true, y_score, threshold=float(thr))
+        out.append(
+            {
+                "threshold": round(float(thr), 6),
+                "f1": ev.f1,
+                "precision": ev.precision,
+                "recall": ev.recall,
+                "fpr": ev.fpr,
+                "fnr": ev.fnr,
+            }
+        )
+    return out
