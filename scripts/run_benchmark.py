@@ -11,6 +11,7 @@ Optional pixel ground-truth masks:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import time
@@ -42,6 +43,7 @@ def run_benchmark(
     grid_size: int = 16,
     calibration_method: str = "youden",
     output_path: Path | None = None,
+    csv_path: Path | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
     ds_dir = dataset_dir.resolve()
@@ -77,6 +79,8 @@ def run_benchmark(
         px_ious: list[float] = []
         px_dices: list[float] = []
         px_aurocs: list[float] = []
+        px_aps: list[float] = []
+        px_pros: list[float] = []
         for it in items:
             img_path = ds_dir / it.rel_path
             raw = img_path.read_bytes()
@@ -103,6 +107,10 @@ def run_benchmark(
                     px_dices.append(pm.dice)
                     if pm.pixel_auroc is not None:
                         px_aurocs.append(pm.pixel_auroc)
+                    if pm.pixel_ap is not None:
+                        px_aps.append(pm.pixel_ap)
+                    if pm.pro_auc is not None:
+                        px_pros.append(pm.pro_auc)
 
         cal_info: dict[str, Any] = {}
         eff_thr = threshold
@@ -117,6 +125,8 @@ def run_benchmark(
             "mean_pixel_iou": round(float(np.mean(px_ious)), 4) if px_ious else None,
             "mean_pixel_dice": round(float(np.mean(px_dices)), 4) if px_dices else None,
             "mean_pixel_auroc": round(float(np.mean(px_aurocs)), 4) if px_aurocs else None,
+            "mean_pixel_ap": round(float(np.mean(px_aps)), 4) if px_aps else None,
+            "mean_pro_auc": round(float(np.mean(px_pros)), 4) if px_pros else None,
         }
         return result, eff_thr
 
@@ -147,6 +157,57 @@ def run_benchmark(
         safe_out = ensure_within_root(output_path, root=settings.root)
         safe_out.parent.mkdir(parents=True, exist_ok=True)
         safe_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    if csv_path is not None:
+        safe_csv = ensure_within_root(csv_path, root=settings.root)
+        safe_csv.parent.mkdir(parents=True, exist_ok=True)
+        with safe_csv.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(
+                [
+                    "dataset",
+                    "split",
+                    "algorithm",
+                    "extractor",
+                    "samples",
+                    "threshold",
+                    "auroc",
+                    "average_precision",
+                    "f1",
+                    "fpr",
+                    "fnr",
+                    "mean_pixel_auroc",
+                    "mean_pixel_ap",
+                    "mean_pro_auc",
+                    "mean_pixel_iou",
+                    "mean_pixel_dice",
+                    "mean_latency_ms",
+                ]
+            )
+            for sname in ("val", "test"):
+                sr = report.get(sname)
+                if not sr:
+                    continue
+                writer.writerow(
+                    [
+                        report["dataset"],
+                        sname,
+                        algorithm,
+                        feature_extractor,
+                        sr["sample_count"],
+                        sr["threshold"],
+                        sr["auroc"],
+                        sr["average_precision"],
+                        sr["f1"],
+                        sr["fpr"],
+                        sr["fnr"],
+                        sr["mean_pixel_auroc"],
+                        sr["mean_pixel_ap"],
+                        sr["mean_pro_auc"],
+                        sr["mean_pixel_iou"],
+                        sr["mean_pixel_dice"],
+                        sr["mean_latency_ms"],
+                    ]
+                )
     return report
 
 
@@ -159,9 +220,11 @@ def main() -> int:
     parser.add_argument("--grid-size", type=int, default=16)
     parser.add_argument("--calibration", default="youden", choices=["youden", "f1"])
     parser.add_argument("--output", default=None, help="Output JSON report path inside AEGIS_ROOT")
+    parser.add_argument("--csv", default=None, help="Output CSV summary path inside AEGIS_ROOT")
     args = parser.parse_args()
 
     out_path = Path(args.output) if args.output else None
+    csv_path = Path(args.csv) if args.csv else None
     report = run_benchmark(
         dataset_dir=Path(args.dataset),
         algorithm=args.algorithm,
@@ -170,6 +233,7 @@ def main() -> int:
         grid_size=args.grid_size,
         calibration_method=args.calibration,
         output_path=out_path,
+        csv_path=csv_path,
     )
     print(json.dumps(report, indent=2))
     return 0

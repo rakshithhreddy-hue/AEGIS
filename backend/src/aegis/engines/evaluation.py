@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
+import cv2
 import numpy as np
 from sklearn.metrics import (
     average_precision_score,
@@ -141,6 +142,8 @@ class PixelEvaluationMetrics:
     anomalous_pixel_count: int
     threshold: float
     pixel_auroc: float | None
+    pixel_ap: float | None
+    pro_auc: float | None
     iou: float
     dice: float
     precision: float
@@ -150,14 +153,73 @@ class PixelEvaluationMetrics:
         return asdict(self)
 
 
+def compute_pro_auc(
+    gt_mask: np.ndarray,
+    score_map: np.ndarray,
+    max_fpr: float = 0.30,
+    num_thresholds: int = 40,
+) -> float | None:
+    """Compute normalized AU-PRO (Per-Region Overlap) up to `max_fpr` (MVTec AD protocol)."""
+    gt_bin = (np.asarray(gt_mask) > 0).astype(np.uint8)
+    s_map = np.asarray(score_map, dtype=np.float64)
+    if gt_bin.shape != s_map.shape or gt_bin.size == 0:
+        raise ValueError("gt_mask and score_map must have identical non-empty shapes.")
+    num_labels, labels = cv2.connectedComponents(gt_bin, connectivity=8)
+    n_regions = num_labels - 1
+    bg_mask = gt_bin == 0
+    bg_count = int(np.sum(bg_mask))
+    if n_regions == 0 or bg_count == 0:
+        return None
+
+    region_masks = [labels == idx for idx in range(1, num_labels)]
+    region_sizes = [float(np.sum(m)) for m in region_masks]
+
+    s_min, s_max = float(np.min(s_map)), float(np.max(s_map))
+    if s_max <= s_min:
+        return None
+    thresholds = np.linspace(s_min, s_max, num_thresholds)
+
+    fprs: list[float] = []
+    pros: list[float] = []
+    for thr in thresholds:
+        pred = s_map >= thr
+        fpr = float(np.sum(pred & bg_mask)) / bg_count
+        if fpr <= max_fpr:
+            overlaps = [
+                float(np.sum(pred & rm)) / rsz for rm, rsz in zip(region_masks, region_sizes, strict=True)
+            ]
+            fprs.append(fpr)
+            pros.append(float(np.mean(overlaps)))
+
+    if not fprs:
+        return None
+    # Keep the best (maximum) PRO at each distinct FPR to avoid tie-ordering artifacts.
+    by_fpr: dict[float, float] = {}
+    for fpr_val, pro_val in zip(fprs, pros, strict=True):
+        if fpr_val not in by_fpr or pro_val > by_fpr[fpr_val]:
+            by_fpr[fpr_val] = pro_val
+    sorted_fprs = sorted(by_fpr)
+    fpr_arr = np.asarray(sorted_fprs, dtype=np.float64)
+    pro_arr = np.asarray([by_fpr[f] for f in sorted_fprs], dtype=np.float64)
+    if fpr_arr[-1] < max_fpr:
+        fpr_arr = np.append(fpr_arr, max_fpr)
+        pro_arr = np.append(pro_arr, pro_arr[-1])
+    if fpr_arr.size < 2:
+        return None
+    auc = float(np.trapezoid(pro_arr, fpr_arr))
+    return round(float(np.clip(auc / max_fpr, 0.0, 1.0)), 4)
+
+
 def evaluate_pixel_metrics(
     gt_mask: np.ndarray,
     score_map: np.ndarray,
     threshold: float,
 ) -> PixelEvaluationMetrics:
     """Compute genuine pixel-level localisation metrics from a binary GT mask and score map."""
-    y_true = (np.asarray(gt_mask) > 0).astype(np.int32).ravel()
-    y_score = np.asarray(score_map, dtype=np.float64).ravel()
+    gt_arr = (np.asarray(gt_mask) > 0).astype(np.uint8)
+    y_true = gt_arr.astype(np.int32).ravel()
+    s_arr = np.asarray(score_map, dtype=np.float64)
+    y_score = s_arr.ravel()
     if y_true.shape != y_score.shape or y_true.size == 0:
         raise ValueError("gt_mask and score_map must have identical non-empty shapes.")
     if not np.all(np.isfinite(y_score)):
@@ -166,6 +228,8 @@ def evaluate_pixel_metrics(
     y_pred = (y_score >= float(threshold)).astype(np.int32)
     both_classes = len(np.unique(y_true)) == 2
     p_auroc = round(float(roc_auc_score(y_true, y_score)), 4) if both_classes else None
+    p_ap = round(float(average_precision_score(y_true, y_score)), 4) if both_classes else None
+    pro = compute_pro_auc(gt_arr, s_arr) if both_classes else None
 
     inter = int(np.sum((y_true == 1) & (y_pred == 1)))
     union = int(np.sum((y_true == 1) | (y_pred == 1)))
@@ -182,6 +246,8 @@ def evaluate_pixel_metrics(
         anomalous_pixel_count=true_pos,
         threshold=float(threshold),
         pixel_auroc=p_auroc,
+        pixel_ap=p_ap,
+        pro_auc=pro,
         iou=iou,
         dice=dice,
         precision=prec,
