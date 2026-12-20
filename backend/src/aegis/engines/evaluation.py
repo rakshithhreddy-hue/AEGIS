@@ -160,10 +160,24 @@ def compute_pro_auc(
     num_thresholds: int = 40,
 ) -> float | None:
     """Compute normalized AU-PRO (Per-Region Overlap) up to `max_fpr` (MVTec AD protocol)."""
-    gt_bin = (np.asarray(gt_mask) > 0).astype(np.uint8)
-    s_map = np.asarray(score_map, dtype=np.float64)
-    if gt_bin.shape != s_map.shape or gt_bin.size == 0:
+    if not (0.0 < float(max_fpr) <= 1.0):
+        raise ValueError(f"max_fpr must be in (0.0, 1.0], got {max_fpr}.")
+    if int(num_thresholds) < 2:
+        raise ValueError(f"num_thresholds must be >= 2, got {num_thresholds}.")
+
+    raw_gt = np.asarray(gt_mask)
+    raw_score = np.asarray(score_map, dtype=np.float64)
+    if raw_gt.ndim != 2 or raw_score.ndim != 2:
+        raise ValueError(
+            f"gt_mask and score_map must be 2D arrays; got {raw_gt.ndim}D and {raw_score.ndim}D."
+        )
+    if raw_gt.shape != raw_score.shape or raw_gt.size == 0:
         raise ValueError("gt_mask and score_map must have identical non-empty shapes.")
+    if not np.all(np.isfinite(raw_score)):
+        raise ValueError("score_map contains non-finite (NaN/Inf) values.")
+
+    gt_bin = (raw_gt > 0).astype(np.uint8)
+    s_map = raw_score
     num_labels, labels = cv2.connectedComponents(gt_bin, connectivity=8)
     n_regions = num_labels - 1
     bg_mask = gt_bin == 0
@@ -177,7 +191,7 @@ def compute_pro_auc(
     s_min, s_max = float(np.min(s_map)), float(np.max(s_map))
     if s_max <= s_min:
         return None
-    thresholds = np.linspace(s_min, s_max, num_thresholds)
+    thresholds = np.linspace(s_min, s_max, int(num_thresholds))
 
     fprs: list[float] = []
     pros: list[float] = []
@@ -201,6 +215,9 @@ def compute_pro_auc(
     sorted_fprs = sorted(by_fpr)
     fpr_arr = np.asarray(sorted_fprs, dtype=np.float64)
     pro_arr = np.asarray([by_fpr[f] for f in sorted_fprs], dtype=np.float64)
+    if fpr_arr[0] > 0.0:
+        fpr_arr = np.insert(fpr_arr, 0, 0.0)
+        pro_arr = np.insert(pro_arr, 0, 0.0)
     if fpr_arr[-1] < max_fpr:
         fpr_arr = np.append(fpr_arr, max_fpr)
         pro_arr = np.append(pro_arr, pro_arr[-1])

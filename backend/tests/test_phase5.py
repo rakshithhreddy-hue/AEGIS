@@ -120,3 +120,69 @@ def test_benchmark_cli_writes_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "mean_pixel_ap" in csv_text
     assert report["test"]["mean_pixel_ap"] is not None
     config_mod._settings = None
+
+
+def test_pro_auc_edge_cases_and_validation():
+    # Perfectly separated multi-region map -> AU-PRO near 1.0
+    gt = np.zeros((64, 64), dtype=np.uint8)
+    gt[5:15, 5:15] = 1
+    gt[45:55, 45:55] = 1
+    sep = np.zeros((64, 64), dtype=np.float32)
+    sep[gt == 1] = 10.0
+    assert compute_pro_auc(gt, sep, max_fpr=0.30, num_thresholds=20) == 1.0
+    assert compute_pro_auc(gt, sep, max_fpr=1.0, num_thresholds=20) == 1.0
+
+    # Completely overlapping uniform score map -> None (constant scores)
+    assert compute_pro_auc(gt, np.ones((64, 64), dtype=np.float32)) is None
+
+    # Random overlapping score map stays bounded in [0, 1] and well below 1.0
+    rng = np.random.default_rng(42)
+    overlap = rng.uniform(0.0, 1.0, (64, 64)).astype(np.float32)
+    pro_overlap = compute_pro_auc(gt, overlap, max_fpr=0.30, num_thresholds=30)
+    assert pro_overlap is not None
+    assert 0.0 <= pro_overlap < 0.7
+
+    # Single-class masks return None rather than misleading numbers
+    assert compute_pro_auc(np.zeros((32, 32), dtype=np.uint8), np.arange(1024).reshape(32, 32)) is None
+    assert compute_pro_auc(np.ones((32, 32), dtype=np.uint8), np.arange(1024).reshape(32, 32)) is None
+
+    # Invalid arguments raise ValueError
+    with pytest.raises(ValueError):
+        compute_pro_auc(gt, sep, max_fpr=0.0)
+    with pytest.raises(ValueError):
+        compute_pro_auc(gt, sep, max_fpr=1.2)
+    with pytest.raises(ValueError):
+        compute_pro_auc(gt, sep, num_thresholds=1)
+    with pytest.raises(ValueError):
+        compute_pro_auc(np.zeros((0, 0)), np.zeros((0, 0)))
+    with pytest.raises(ValueError):
+        compute_pro_auc(np.zeros((4, 4, 3)), np.zeros((4, 4, 3)))
+    bad = sep.copy()
+    bad[0, 0] = np.nan
+    with pytest.raises(ValueError):
+        compute_pro_auc(gt, bad)
+
+
+def test_structural_checker_scale_lighting_and_errors():
+    base_rects = [(20, 30, 30, 30), (130, 30, 30, 30), (75, 130, 30, 30)]
+    checker = StructuralLayoutChecker(max_centroid_shift=0.06, max_area_delta_ratio=0.20)
+    with pytest.raises(RuntimeError):
+        checker.check(_make_layout(base_rects))
+
+    checker.fit([_make_layout(base_rects)])
+
+    # Different image scale preserves normalized layout
+    scaled = cv2.resize(_make_layout(base_rects), (400, 400), interpolation=cv2.INTER_NEAREST)
+    res_scale = checker.check(scaled)
+    assert res_scale.status == "normal"
+
+    # Mild uniform lighting shift preserves Otsu foreground segmentation
+    darker = np.clip(_make_layout(base_rects).astype(np.int16) - 35, 0, 255).astype(np.uint8)
+    res_light = checker.check(darker)
+    assert res_light.status == "normal"
+
+    # Invalid inputs raise ValueError
+    with pytest.raises(ValueError):
+        checker.check(np.zeros((50, 50), dtype=np.uint8))
+    with pytest.raises(ValueError):
+        StructuralLayoutChecker(fg_mode="invalid").fit([_make_layout(base_rects)])

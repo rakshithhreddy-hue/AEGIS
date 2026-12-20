@@ -53,6 +53,10 @@ def extract_components(
     fg_mode: str = "auto",
 ) -> list[StructuralComponent]:
     """Segment foreground connected components using deterministic Otsu thresholding."""
+    if rgb_array.ndim != 3 or rgb_array.shape[2] != 3 or rgb_array.size == 0:
+        raise ValueError(f"Expected non-empty HxWx3 RGB array, got shape {rgb_array.shape}.")
+    if fg_mode not in ("auto", "dark", "bright"):
+        raise ValueError(f"Unsupported fg_mode '{fg_mode}'. Use 'auto', 'dark', or 'bright'.")
     gray = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2GRAY)
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
     _, thresh = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -104,10 +108,12 @@ class StructuralLayoutChecker:
         min_area_ratio: float = 0.005,
         max_centroid_shift: float = 0.08,
         max_area_delta_ratio: float = 0.25,
+        fg_mode: str = "auto",
     ) -> None:
         self.min_area_ratio = min_area_ratio
         self.max_centroid_shift = max_centroid_shift
         self.max_area_delta_ratio = max_area_delta_ratio
+        self.fg_mode = fg_mode
         self.fitted = False
         self.expected_count = 0
         self.ref_total_area = 0.0
@@ -116,7 +122,10 @@ class StructuralLayoutChecker:
     def fit(self, normal_images: list[np.ndarray]) -> dict[str, Any]:
         if not normal_images:
             raise ValueError("StructuralLayoutChecker requires at least 1 normal image.")
-        all_comps = [extract_components(img, self.min_area_ratio) for img in normal_images]
+        all_comps = [
+            extract_components(img, self.min_area_ratio, fg_mode=self.fg_mode)
+            for img in normal_images
+        ]
         counts = [len(cs) for cs in all_comps]
         self.expected_count = round(float(np.median(counts)))
         areas = [sum(c.area_ratio for c in cs) for cs in all_comps]
@@ -142,7 +151,7 @@ class StructuralLayoutChecker:
     def check(self, query_image: np.ndarray) -> StructuralCheckResult:
         if not self.fitted:
             raise RuntimeError("StructuralLayoutChecker must be fitted before check().")
-        comps = extract_components(query_image, self.min_area_ratio)
+        comps = extract_components(query_image, self.min_area_ratio, fg_mode=self.fg_mode)
         violations: list[str] = []
 
         if len(comps) < self.expected_count:

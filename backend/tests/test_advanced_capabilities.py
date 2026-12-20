@@ -84,6 +84,18 @@ def test_tiling_and_overlap_stitch_non_square():
     assert stitched.shape == (300, 420)
     assert np.allclose(stitched, 3.5, atol=1e-3)
 
+    # Small non-square image smaller than tile_size covers 100% of pixels cleanly
+    small = np.zeros((80, 96, 3), dtype=np.uint8)
+    s_tiles, s_specs = tile_image(small, tile_size=256, overlap=0.25)
+    assert len(s_tiles) >= 1
+    assert all(sp.width == 80 and sp.height == 80 for sp in s_specs)
+
+    # Empty anomaly maps reconstruct to exact zeros at original (80, 96) shape
+    zero_maps = [np.zeros((16, 16), dtype=np.float32) for _ in s_specs]
+    zeros = stitch_tile_scores(zero_maps, s_specs, 80, 96)
+    assert zeros.shape == (80, 96)
+    assert float(np.max(zeros)) == 0.0
+
 
 def test_model_verify_and_inspection_exports(client: TestClient, tmp_path: Path):
     refs = [("files", (f"r{i}.png", _make_png(i), "image/png")) for i in range(3)]
