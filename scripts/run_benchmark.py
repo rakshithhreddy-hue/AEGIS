@@ -1,0 +1,179 @@
+"""Reproducible CLI benchmark runner supporting image-level and pixel-level metrics.
+
+Expects dataset layout:
+  <dataset_dir>/train/normal/*.png|jpg|...
+  <dataset_dir>/val/{normal,anomaly}/*.png|jpg|...
+  <dataset_dir>/test/{normal,anomaly}/*.png|jpg|...
+Optional pixel ground-truth masks:
+  <dataset_dir>/ground_truth/<split>/<stem>.png
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from aegis.core.config import get_settings
+from aegis.core.paths import ensure_within_root
+from aegis.engines.anomaly import create_detector
+from aegis.engines.datasets import build_dataset_manifest
+from aegis.engines.evaluation import (
+    evaluate_pixel_metrics,
+    evaluate_predictions,
+    select_validation_threshold,
+)
+from aegis.engines.features import get_feature_extractor
+from aegis.engines.ingestion import decode_and_validate_image
+from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
+
+
+def run_benchmark(
+    dataset_dir: Path,
+    algorithm: str = "patchcore_lite",
+    feature_extractor: str = "multiscale_texture_v1",
+    image_size: int = 256,
+    grid_size: int = 16,
+    calibration_method: str = "youden",
+    output_path: Path | None = None,
+) -> dict[str, Any]:
+    settings = get_settings()
+    ds_dir = dataset_dir.resolve()
+    manifest = build_dataset_manifest(
+        ds_dir,
+        name=ds_dir.name,
+        version="cli",
+        license_name="local",
+        aegis_root=settings.root,
+    )
+
+    train_items = [it for it in manifest.items if it.split == "train" and it.label == "normal"]
+    val_items = [it for it in manifest.items if it.split == "val"]
+    test_items = [it for it in manifest.items if it.split == "test"]
+    if not train_items:
+        raise ValueError("Dataset requires at least 1 train/normal image.")
+
+    extractor = get_feature_extractor(feature_extractor, grid_size=grid_size)
+    detector = create_detector(algorithm)
+
+    train_feats = []
+    for it in train_items:
+        raw = (ds_dir / it.rel_path).read_bytes()
+        _, rgb = decode_and_validate_image(raw, Path(it.rel_path).name, settings)
+        lb, _ = preprocess_image(rgb, target_size=image_size)
+        train_feats.append(extractor.extract(lb))
+    fit_info = detector.fit(train_feats)
+
+    def _eval_split(items, split_name: str, threshold: float, allow_tune: bool = False):
+        labels: list[int] = []
+        scores: list[float] = []
+        latencies: list[float] = []
+        px_ious: list[float] = []
+        px_dices: list[float] = []
+        px_aurocs: list[float] = []
+        for it in items:
+            img_path = ds_dir / it.rel_path
+            raw = img_path.read_bytes()
+            _, rgb = decode_and_validate_image(raw, img_path.name, settings)
+            t0 = time.perf_counter()
+            lb, meta = preprocess_image(rgb, target_size=image_size)
+            feats = extractor.extract(lb)
+            pred = detector.predict(feats)
+            latencies.append((time.perf_counter() - t0) * 1000.0)
+            labels.append(1 if it.label == "anomaly" else 0)
+            scores.append(float(pred.image_score))
+
+            gt_path = ds_dir / "ground_truth" / split_name / f"{img_path.stem}.png"
+            if gt_path.is_file():
+                gt = cv2.imread(str(gt_path), cv2.IMREAD_GRAYSCALE)
+                if gt is not None:
+                    full_map = inverse_map_score_map(pred.patch_score_map, meta)
+                    if gt.shape != full_map.shape:
+                        gt = cv2.resize(
+                            gt, (full_map.shape[1], full_map.shape[0]), interpolation=cv2.INTER_NEAREST
+                        )
+                    pm = evaluate_pixel_metrics(gt, full_map, threshold=threshold)
+                    px_ious.append(pm.iou)
+                    px_dices.append(pm.dice)
+                    if pm.pixel_auroc is not None:
+                        px_aurocs.append(pm.pixel_auroc)
+
+        cal_info: dict[str, Any] = {}
+        eff_thr = threshold
+        if allow_tune and len(set(labels)) == 2:
+            cal_info = select_validation_threshold(labels, scores, method=calibration_method)
+            eff_thr = float(cal_info["threshold"])
+        ev = evaluate_predictions(labels, scores, threshold=eff_thr, latencies_ms=latencies)
+        result = {
+            **ev.to_dict(),
+            "calibration": cal_info,
+            "pixel_mask_count": len(px_ious),
+            "mean_pixel_iou": round(float(np.mean(px_ious)), 4) if px_ious else None,
+            "mean_pixel_dice": round(float(np.mean(px_dices)), 4) if px_dices else None,
+            "mean_pixel_auroc": round(float(np.mean(px_aurocs)), 4) if px_aurocs else None,
+        }
+        return result, eff_thr
+
+    selected_thr = float(detector.threshold)
+    val_res = None
+    if val_items:
+        val_res, selected_thr = _eval_split(val_items, "val", selected_thr, allow_tune=True)
+
+    test_res = None
+    if test_items:
+        test_res, _ = _eval_split(test_items, "test", selected_thr, allow_tune=False)
+
+    report: dict[str, Any] = {
+        "dataset": ds_dir.name,
+        "algorithm": algorithm,
+        "feature_extractor": feature_extractor,
+        "image_size": image_size,
+        "grid_size": grid_size,
+        "duplicate_count": len(manifest.duplicates),
+        "leakage_hash_count": len(manifest.split_leakage),
+        "fit": fit_info,
+        "selected_threshold": selected_thr,
+        "score_is_calibrated": False,
+        "val": val_res,
+        "test": test_res,
+    }
+    if output_path is not None:
+        safe_out = ensure_within_root(output_path, root=settings.root)
+        safe_out.parent.mkdir(parents=True, exist_ok=True)
+        safe_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AEGIS reproducible benchmark runner")
+    parser.add_argument("--dataset", required=True, help="Dataset directory path")
+    parser.add_argument("--algorithm", default="patchcore_lite")
+    parser.add_argument("--extractor", default="multiscale_texture_v1")
+    parser.add_argument("--image-size", type=int, default=256)
+    parser.add_argument("--grid-size", type=int, default=16)
+    parser.add_argument("--calibration", default="youden", choices=["youden", "f1"])
+    parser.add_argument("--output", default=None, help="Output JSON report path inside AEGIS_ROOT")
+    args = parser.parse_args()
+
+    out_path = Path(args.output) if args.output else None
+    report = run_benchmark(
+        dataset_dir=Path(args.dataset),
+        algorithm=args.algorithm,
+        feature_extractor=args.extractor,
+        image_size=args.image_size,
+        grid_size=args.grid_size,
+        calibration_method=args.calibration,
+        output_path=out_path,
+    )
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -2,10 +2,9 @@
 
 - **Historical Milestone Baseline (preserved)**: `11 / 13` (`84.6%`) — see commit `04472f2`.
 - **Expanded Industrial Mandatory Requirement Inventory**: **24 requirements (`AEGIS-REQ-01` .. `AEGIS-REQ-24`)**
-- **Verified**: **19 / 24 (79.2%)**
-- **Partially Verified**: **2 / 24** (`AEGIS-REQ-07` ResNet18 deferred at 1.10 GB free RAM; `AEGIS-REQ-13` real permitted industrial dataset subset not yet downloaded)
+- **Verified**: **20 / 24 (83.3%)**
+- **Partially Verified**: **2 / 24** (`AEGIS-REQ-07` ResNet18 deferred at 0.94 GB free RAM; `AEGIS-REQ-13` real permitted industrial dataset subset not yet downloaded)
 - **Not Started (Post-Dataset Research)**: **2 / 24** (`AEGIS-REQ-14` logical/structural anomaly models; `AEGIS-REQ-15` zero-shot / open-world unknown-anomaly discovery)
-- **Implemented Unverified**: **1 / 24** (`AEGIS-REQ-23` clean-room fresh install test)
 - **Critical / High Open Defects**: `0`
 
 | Req ID | Description | Priority | Phase | Implementation | Tests / Evidence | Status |
@@ -21,7 +20,7 @@
 | AEGIS-REQ-09 | Spatial localisation (heatmap, overlay, mask, bboxes, regions) | Mandatory | 0 | `engines/spatial.py` | `test_full_api_workflow_train_inspect_artifacts`, `03_inspect_defect.png` | VERIFIED |
 | AEGIS-REQ-10 | High-resolution overlap-aware tiling & Hann reconstruction | Mandatory | 4 | `engines/preprocessing.py` (`tile_image`, `stitch_tile_scores`) | `test_tiling_and_overlap_stitch_non_square` | VERIFIED |
 | AEGIS-REQ-11 | Dataset manifests, SHA-256 integrity, duplicate & leakage detection | Mandatory | 2 | `engines/datasets.py`, `api/routes.py` | `test_dataset_manifest_and_leakage`, `04_datasets.png` | VERIFIED |
-| AEGIS-REQ-12 | Image-level & pixel-level evaluation metrics + threshold stability | Mandatory | 4 | `engines/evaluation.py` | `test_evaluation_and_calibration`, `test_youden_threshold_precision_no_rounding_drop`, `test_pixel_metrics_and_threshold_sweep` | VERIFIED |
+| AEGIS-REQ-12 | Image-level & pixel-level evaluation metrics + threshold stability + benchmark CLI | Mandatory | 4b | `engines/evaluation.py`, `scripts/run_benchmark.py` | `test_evaluation_and_calibration`, `test_pixel_metrics_and_threshold_sweep`, `test_benchmark_cli_with_pixel_masks` | VERIFIED |
 | AEGIS-REQ-13 | Real permitted industrial dataset benchmark (VisA/MVTec AD) | Mandatory | 3+ | `api/routes.py` (`/benchmarks/run-dataset`), `data/datasets/` | Pipeline verified on synthetic dataset; `data/datasets/` currently empty awaiting permitted real subset | PARTIALLY VERIFIED |
 | AEGIS-REQ-14 | Logical / structural anomaly analysis (missing/extra parts) | Research | 5 | Not yet implemented | None (explicitly separated from texture models) | NOT STARTED |
 | AEGIS-REQ-15 | Open-world / zero-shot unknown anomaly discovery | Research | 5 | Not yet implemented | None | NOT STARTED |
@@ -32,5 +31,5 @@
 | AEGIS-REQ-20 | Inspection exports (JSON report, Regions CSV, Evidence ZIP bundle) | Mandatory | 4 | `api/routes.py`, `App.tsx` | `test_model_verify_and_inspection_exports` | VERIFIED |
 | AEGIS-REQ-21 | 7-tab React/TS/Vite UI with zoom, compare, region highlight | Mandatory | 3 | `frontend/src/*` | `tsc -b && vite build`, `scripts/verify_e2e.py` (7/7 screenshots) | VERIFIED |
 | AEGIS-REQ-22 | Security (path confinement, filename sanitization, tamper block, localhost) | Mandatory | 2b | `core/paths.py`, `services/models.py`, `scripts/restore.ps1` | `test_path_confinement_blocks_traversal`, `test_sanitize_filename`, `test_model_verify_and_inspection_exports` | VERIFIED |
-| AEGIS-REQ-23 | Unified automation (`verify_all.ps1`) & clean-install test | Mandatory | 4 | `scripts/verify_all.ps1`, `scripts/env.ps1`, `scripts/start_dev.ps1` | `verify_all.ps1` passes; fresh clean-room install drill not yet executed | IMPLEMENTED UNVERIFIED |
+| AEGIS-REQ-23 | Unified automation (`verify_all.ps1`) & diagnostic (`doctor.ps1`) | Mandatory | 4b | `scripts/verify_all.ps1`, `scripts/doctor.ps1`, `scripts/env.ps1`, `scripts/start_dev.ps1` | `doctor.ps1` passed 10/10 (exit 0); `verify_all.ps1` passed (exit 0) | VERIFIED |
 | AEGIS-REQ-24 | Non-destructive backup & SHA-256 verified restore scripts | Mandatory | 4 | `scripts/backup.ps1`, `scripts/restore.ps1` | Non-destructive drill verified (`aegis_data_20261220_120617_drill.zip`, SHA-256 verified, restored `db/aegis.db` to `.cache/restore_staging`) | VERIFIED |

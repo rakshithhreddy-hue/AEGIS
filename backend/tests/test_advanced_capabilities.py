@@ -131,3 +131,48 @@ def test_model_verify_and_inspection_exports(client: TestClient, tmp_path: Path)
     assert v_bad.status_code == 200
     assert v_bad.json()["integrity_ok"] is False
     assert "mismatch" in v_bad.json()["reason"].lower()
+
+
+def test_benchmark_cli_with_pixel_masks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import sys
+
+    monkeypatch.setenv("AEGIS_ROOT", str(tmp_path))
+    config_mod._settings = None
+    scripts_dir = Path(__file__).resolve().parents[2] / "scripts"
+    monkeypatch.syspath_prepend(str(scripts_dir))
+    import run_benchmark as rb
+
+    ds = tmp_path / "data" / "datasets" / "mini_cli"
+    for split, sub, seed, defect in [
+        ("train", "normal", 1, False),
+        ("train", "normal", 2, False),
+        ("val", "normal", 3, False),
+        ("val", "anomaly", 4, True),
+        ("test", "normal", 5, False),
+        ("test", "anomaly", 6, True),
+    ]:
+        p = ds / split / sub
+        p.mkdir(parents=True, exist_ok=True)
+        (p / f"{split}_{sub}_{seed}.png").write_bytes(_make_png(seed, defect=defect))
+        if defect:
+            gt_dir = ds / "ground_truth" / split
+            gt_dir.mkdir(parents=True, exist_ok=True)
+            mask = np.zeros((256, 256), dtype=np.uint8)
+            cv2.rectangle(mask, (130, 120), (190, 180), 255, -1)
+            cv2.imwrite(str(gt_dir / f"{split}_{sub}_{seed}.png"), mask)
+
+    out_json = tmp_path / "data" / "reports" / "cli_bench.json"
+    report = rb.run_benchmark(
+        dataset_dir=ds,
+        algorithm="patchcore_lite",
+        feature_extractor="multiscale_texture_v1",
+        output_path=out_json,
+    )
+    assert out_json.exists()
+    assert report["val"]["auroc"] == 1.0
+    assert report["test"]["auroc"] == 1.0
+    assert report["test"]["pixel_mask_count"] == 1
+    assert report["test"]["mean_pixel_auroc"] is not None
+    assert report["score_is_calibrated"] is False
+    assert "run_benchmark" in sys.modules
+    config_mod._settings = None
