@@ -3,9 +3,8 @@
 - **Historical Milestone Baseline (preserved)**: `11 / 13` (`84.6%`) — see commit `04472f2`.
 - **Expanded Industrial Mandatory Requirement Inventory**: **24 requirements (`AEGIS-REQ-01` .. `AEGIS-REQ-24`)**
 - **Verified**: **20 / 24 (83.3%)**
-- **Partially Verified**: **2 / 24** (`AEGIS-REQ-07` ResNet18 deferred at 1.24 GB free RAM; `AEGIS-REQ-13` real permitted industrial dataset subset not yet downloaded)
-- **Experimental**: **1 / 24** (`AEGIS-REQ-14` `structural.py` deterministic layout checker; semantic logical reasoning future work)
-- **Not Started (Resource-Blocked)**: **1 / 24** (`AEGIS-REQ-15` zero-shot CLIP/WinCLIP/AnomalyCLIP blocked at <2 GB free RAM)
+- **Partially Verified**: **2 / 24** (`AEGIS-REQ-07` ResNet18 deferred at 0.99 GB free RAM; `AEGIS-REQ-13` dataset licensing docs complete, awaits user approval for real subset)
+- **Experimental**: **2 / 24** (`AEGIS-REQ-14` `structural.py` layout checker + visual annotation; `AEGIS-REQ-15` `novelty.py` lightweight OOD/disagreement engine)
 - **Critical / High Open Defects**: `0`
 
 | Req ID | Description | Priority | Phase | Implementation | Tests / Evidence | Status |
@@ -23,8 +22,8 @@
 | AEGIS-REQ-11 | Dataset manifests, SHA-256 integrity, duplicate & leakage detection | Mandatory | 2 | `engines/datasets.py`, `api/routes.py` | `test_dataset_manifest_and_leakage`, `04_datasets.png` | VERIFIED |
 | AEGIS-REQ-12 | Image-level & pixel-level evaluation metrics (incl. Pixel-AP, AU-PRO) + CLI JSON/CSV | Mandatory | 5 | `engines/evaluation.py`, `scripts/run_benchmark.py` | `test_evaluation_and_calibration`, `test_pixel_metrics_and_threshold_sweep`, `test_pixel_ap_and_pro_auc`, `test_benchmark_cli_writes_csv` | VERIFIED |
 | AEGIS-REQ-13 | Real permitted industrial dataset benchmark (VisA/MVTec AD) | Mandatory | 3+ | `api/routes.py`, `scripts/run_benchmark.py`, `data/datasets/` | Pipeline verified on synthetic dataset; `data/datasets/` currently empty awaiting permitted real subset | PARTIALLY VERIFIED |
-| AEGIS-REQ-14 | Structural component-layout anomaly checker (logical reasoning separated) | Research | 5 | `engines/structural.py` (`StructuralLayoutChecker`) | `test_structural_layout_checker_detects_missing_extra_displaced` | EXPERIMENTAL |
-| AEGIS-REQ-15 | Open-world / zero-shot unknown anomaly discovery (WinCLIP/AnomalyCLIP/DINOv2) | Research | 5 | `docs/research/PHASE_5_RESEARCH.md` | Resource-blocked at `1.24 GB` free RAM | NOT STARTED |
+| AEGIS-REQ-14 | Structural component-layout anomaly checker + visual annotation | Research | 7 | `engines/structural.py` | `test_structural_layout_checker_detects_missing_extra_displaced`, `test_structural_checker_scale_lighting_and_errors`, `test_structural_annotation_and_empty_foreground` | EXPERIMENTAL |
+| AEGIS-REQ-15 | Lightweight open-world novelty & model-disagreement engine (reuses existing embeddings; WinCLIP/CLIP deferred at <2 GB free RAM) | Research | 8 | `engines/novelty.py`, `docs/research/PHASE_5_RESEARCH.md` | `test_lightweight_novelty_and_disagreement` | EXPERIMENTAL |
 | AEGIS-REQ-16 | Reliability states, abstention, human review notes | Mandatory | 2b | `services/inspection.py`, `App.tsx` | `test_model_lifecycle_integrity_and_review`, live E2E review save | VERIFIED |
 | AEGIS-REQ-17 | Validation-only threshold selection & promotion (non-probability) | Mandatory | 3b | `api/routes.py`, `BenchmarksTab.tsx` | `test_real_dataset_benchmark_and_manifest` | VERIFIED |
 | AEGIS-REQ-18 | Model lifecycle (draft, fit, activate, deactivate, SHA-256 verify) | Mandatory | 4 | `services/models.py`, `api/routes.py` | `test_model_lifecycle_integrity_and_review`, `test_model_verify_and_inspection_exports` | VERIFIED |

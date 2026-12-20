@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Any
 
 import cv2
 import numpy as np
+import psutil
 
 from aegis.core.config import get_settings
 from aegis.core.paths import ensure_within_root
@@ -147,6 +149,7 @@ def run_benchmark(
         "grid_size": grid_size,
         "duplicate_count": len(manifest.duplicates),
         "leakage_hash_count": len(manifest.split_leakage),
+        "process_rss_mb": round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 1),
         "fit": fit_info,
         "selected_threshold": selected_thr,
         "score_is_calibrated": False,

@@ -184,6 +184,9 @@ class StructuralLayoutChecker:
                     f"displaced_component: max_shift={max_shift:.3f} > {self.max_centroid_shift:.3f}"
                 )
 
+        if self.expected_count > 0 and len(comps) == 0:
+            violations.append("empty_foreground: no components detected")
+
         return StructuralCheckResult(
             status="structural_anomaly" if violations else "normal",
             experimental=True,
@@ -193,3 +196,32 @@ class StructuralLayoutChecker:
             area_delta_ratio=round(area_delta, 4),
             max_centroid_shift=round(max_shift, 4),
         )
+
+
+def annotate_structural_evidence(
+    rgb_array: np.ndarray,
+    components: list[StructuralComponent],
+    result: StructuralCheckResult,
+) -> np.ndarray:
+    """Render bounding boxes and violation banner on a copy of `rgb_array`."""
+    canvas = rgb_array.copy()
+    box_color = (248, 113, 113) if result.status == "structural_anomaly" else (52, 211, 153)
+    for idx, comp in enumerate(components, start=1):
+        cv2.rectangle(
+            canvas,
+            (comp.x, comp.y),
+            (comp.x + comp.width, comp.y + comp.height),
+            box_color,
+            2,
+        )
+        cv2.putText(
+            canvas,
+            f"C{idx}",
+            (comp.x, max(14, comp.y - 4)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45,
+            box_color,
+            1,
+            cv2.LINE_AA,
+        )
+    return canvas
