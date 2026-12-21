@@ -1,10 +1,10 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-21T10:47+05:30`
+**Last Updated**: `2026-12-21T10:53+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Previous Verified Commit**: `0e05bf5` (Phase 14 documented locally, **NOT pushed** to GitHub)
+**Branch**: `master` | **Previous Verified Commit**: `05f50e3` (Phase 15 documented locally, **NOT pushed** to GitHub)
 
-See `docs/research/PHASE_14_TILING_RESEARCH_REPORT.md` for the `val`-only overlap-aware tiling experiment and why Phase 13 (`0e05bf5`) remains the baseline.
+See `docs/research/PHASE_15_HYBRID_RESEARCH_REPORT.md` for complete `val` and held-out `test` hybrid two-stage results and why Phase 13 (`0e05bf5`) remains the production baseline.
 
-- **Latest Result**: Standalone overlap-aware tiling improved `val` pixel localisation (`Pixel AP 0.0764→0.0947`, `AU-PRO 0.8175→0.8415`, `IoU 0.0583→0.0692`), **but** regressed image-level detection (`AUROC 0.9650→0.8275`, `FPR 0.05→0.55`) with `4.04×` latency (`427 ms`). **Rejected**; `test` untouched.
-- **Next Recommended Action**: Test a hybrid two-stage pipeline (Phase 13 full-image gating + tiled localisation only on anomalous images).
+- **Latest Result**: Phase 15 hybrid preserved Image AUROC `0.9978` / FPR `0.0000` (Stage 2 invoked `33.3%`) and improved held-out **AU-PRO `0.6903 → 0.7306`**, but regressed Pixel AP (`0.1328 → 0.0935`) and IoU (`0.0279 → 0.0095`) due to Stage 1/Stage 2 score-scale mismatch with a single pixel threshold. **Not promoted.**
+- **Next Recommended Action**: **Phase 16** — separate per-stage pixel threshold calibration / z-score alignment strictly on `val`.

@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T10:47+05:30`
-- **Current Phase**: Phase 14 — Overlap-Aware Tiling Investigation Complete (Rejected on `val` Gate; Phase 13 Baseline Preserved)
+- **Last Checkpoint**: `2026-12-21T10:53+05:30`
+- **Current Phase**: Phase 15 — Hybrid Two-Stage Detection & Localisation Complete (Val Passed, Held-Out Test Mixed; Phase 13 Preserved)
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -25,6 +25,11 @@
   - Localisation improved (`Pixel AP 0.0764→0.0947`, `AU-PRO 0.8175→0.8415`, `IoU 0.0583→0.0692`, `Dice 0.1027→0.1223`), but image-level detection regressed severely (`AUROC 0.9650→0.8275`, `FPR 0.05→0.55`), with `4.04×` latency (`427 ms`) and `+108.5 MB` RSS (`529.3 MB`).
   - **Rejected** as standalone replacement; Phase 13 (`0e05bf5`) remains the baseline.
 
+- **Phase 15 (verified research result; Phase 13 preserved)**:
+  - Implemented `scripts/phase15_hybrid_experiment.py` (Stage 1 full-image gating + conditional Stage 2 overlap tiling on flagged images only).
+  - `val` (`n=40`): preserved Image AUROC `0.9650` / FPR `0.05`, improved Pixel AP `0.0764→0.0980` (+28.3%), AU-PRO `0.8175→0.8395`, IoU `0.0583→0.0737` (+26.4%), Dice `0.1027→0.1291` (+25.7%), Stage 2 invoked `50.0%`, RSS `420.1 MB`.
+  - Held-out `test` (`n=60`, single run): preserved Image AUROC **`0.9978`** / FPR **`0.0000`**, Stage 2 invoked `33.3%`, latency `258.0 ms`, **AU-PRO improved `0.6903→0.7306` (+0.0403)**, **but** Pixel AP `0.1328→0.0935`, IoU `0.0279→0.0095`, Dice `0.0475→0.0180` due to Stage 1/Stage 2 score-scale mismatch with a single pixel threshold. **Not promoted** over Phase 13 (`0e05bf5`).
+
 ## Next Recommended Tasks
-1. Evaluate a **hybrid two-stage** pipeline (full-image Phase 13 for image gating + tiled map strictly for localisation on anomalous images).
+1. **Phase 16**: Add per-stage pixel threshold calibration / z-score alignment (strictly on `val`) so Stage 1 and Stage 2 maps share a consistent operating threshold.
 2. Verify `resnet18_v1` only when free RAM exceeds `2.0 GB`.
