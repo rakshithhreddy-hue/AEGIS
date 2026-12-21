@@ -92,6 +92,7 @@ def _artifact_url(rel_path: str, kind: str, inspection_id: str) -> str | None:
 
 
 def _serialize_inspection(rec: InspectionRecord) -> InspectionOut:
+    prov = json.loads(rec.provenance_json or "{}")
     return InspectionOut(
         id=rec.id,
         model_id=rec.model_id,
@@ -119,7 +120,20 @@ def _serialize_inspection(rec: InspectionRecord) -> InspectionOut:
         region_count=rec.region_count,
         anomalous_area_ratio=rec.anomalous_area_ratio,
         regions=json.loads(rec.regions_json or "[]"),
-        provenance=json.loads(rec.provenance_json or "{}"),
+        provenance=prov,
+        novelty_status=rec.novelty_status or "unavailable",
+        novelty_score=rec.novelty_score,
+        novelty_threshold=rec.novelty_threshold,
+        novelty_calibration_id=rec.novelty_calibration_id or "",
+        novelty_calibration_scope=prov.get("novelty_calibration_scope", {})
+        if isinstance(prov, dict)
+        else {},
+        novelty_experimental=bool(rec.novelty_experimental)
+        if rec.novelty_experimental is not None
+        else True,
+        novelty_warning_reason=rec.novelty_warning_reason or "",
+        primary_novelty_disagreement=bool(rec.primary_novelty_disagreement),
+        human_review_recommended=bool(rec.human_review_recommended),
         artifacts={
             "original": _artifact_url(rec.original_rel_path, "original", rec.id),
             "heatmap": _artifact_url(rec.heatmap_rel_path, "heatmap", rec.id),

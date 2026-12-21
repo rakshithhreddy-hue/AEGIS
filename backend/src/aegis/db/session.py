@@ -45,6 +45,14 @@ def _apply_safe_column_migrations(engine) -> None:
             ("reliability_state", "VARCHAR(32) DEFAULT 'normal'"),
             ("human_decision", "VARCHAR(32) DEFAULT ''"),
             ("review_notes", "TEXT DEFAULT ''"),
+            ("novelty_status", "VARCHAR(24) DEFAULT 'unavailable'"),
+            ("novelty_score", "FLOAT"),
+            ("novelty_threshold", "FLOAT"),
+            ("novelty_calibration_id", "VARCHAR(64) DEFAULT ''"),
+            ("novelty_experimental", "BOOLEAN DEFAULT 1"),
+            ("novelty_warning_reason", "TEXT DEFAULT ''"),
+            ("primary_novelty_disagreement", "BOOLEAN DEFAULT 0"),
+            ("human_review_recommended", "BOOLEAN DEFAULT 0"),
         ],
     }
     inspector = inspect(engine)

@@ -15,6 +15,12 @@ from aegis.db.models import InspectionRecord, ReferenceModelRecord
 from aegis.engines.anomaly import AnomalyModelError
 from aegis.engines.features import get_feature_extractor
 from aegis.engines.ingestion import ingest_image
+from aegis.engines.novelty import (
+    LightweightNoveltyDetector,
+    NoveltyCalibrationRecord,
+    check_novelty_calibration_compatibility,
+    evaluate_novelty_warning,
+)
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 from aegis.engines.quality import QualityConfig, assess_image_quality
 from aegis.engines.spatial import generate_spatial_evidence
@@ -34,6 +40,9 @@ def run_inspection(
     overlay_opacity: float = 0.45,
     block_on_quality_fail: bool = True,
     threshold_override: float | None = None,
+    product_category: str = "",
+    novelty_detector: LightweightNoveltyDetector | None = None,
+    novelty_calibration: NoveltyCalibrationRecord | None = None,
 ) -> InspectionRecord:
     """Execute ingestion -> quality gate -> preprocessing -> features -> anomaly -> spatial evidence."""
     ingested = ingest_image(raw_bytes, filename, settings)
@@ -152,8 +161,62 @@ def run_inspection(
     else:
         reliability_state = "normal"
 
+    # Optional complementary experimental novelty warning (reuses extracted `features`).
+    # NEVER alters `pred.anomaly_detected` or `pred.image_score`.
+    novelty_info: dict[str, Any] = {
+        "novelty_status": "unavailable",
+        "novelty_score": None,
+        "novelty_threshold": None,
+        "novelty_calibration_id": "",
+        "novelty_calibration_scope": {},
+        "novelty_experimental": True,
+        "novelty_warning_reason": "missing_calibration",
+        "primary_novelty_disagreement": False,
+        "human_review_recommended": False,
+    }
+    effective_category = product_category or str(model_cfg.get("product_category", ""))
+    if novelty_calibration is not None and novelty_detector is not None:
+        compat_ok, compat_reason = check_novelty_calibration_compatibility(
+            novelty_calibration,
+            model_id=model_rec.id,
+            feature_extractor=model_rec.feature_extractor,
+            detector_algorithm=model_rec.algorithm,
+            image_size=model_rec.image_size,
+            grid_size=grid_size,
+            preprocessing_version=tf_meta.version,
+            product_category=effective_category,
+        )
+        if not compat_ok:
+            novelty_info["novelty_warning_reason"] = compat_reason
+            novelty_info["novelty_calibration_id"] = novelty_calibration.calibration_id
+            novelty_info["novelty_calibration_scope"] = novelty_calibration.scope_dict()
+        else:
+            try:
+                nr = novelty_detector.score(features)
+                novelty_info = evaluate_novelty_warning(
+                    primary_anomalous=bool(pred.anomaly_detected),
+                    novelty_ratio=float(nr.novelty_ratio),
+                    calibration=novelty_calibration,
+                )
+            except (ValueError, RuntimeError, TypeError, ArithmeticError) as exc:
+                novelty_info.update(
+                    {
+                        "novelty_status": "error",
+                        "novelty_calibration_id": novelty_calibration.calibration_id,
+                        "novelty_calibration_scope": novelty_calibration.scope_dict(),
+                        "novelty_warning_reason": f"novelty_error:{type(exc).__name__}:{str(exc)[:120]}",
+                    }
+                )
+    elif novelty_calibration is not None:
+        novelty_info["novelty_warning_reason"] = "novelty_detector_not_loaded"
+        novelty_info["novelty_calibration_id"] = novelty_calibration.calibration_id
+        novelty_info["novelty_calibration_scope"] = novelty_calibration.scope_dict()
+
     review_required = bool(
-        pred.anomaly_detected or borderline or has_quality_concern
+        pred.anomaly_detected
+        or borderline
+        or has_quality_concern
+        or novelty_info["human_review_recommended"]
     )
 
     provenance.update(
@@ -172,6 +235,11 @@ def run_inspection(
                 "borderline_margin_15pct"
                 if borderline
                 else ("quality_warning" if has_quality_concern else "distance_vs_threshold")
+            ),
+            "novelty_calibration_scope": novelty_info["novelty_calibration_scope"],
+            "novelty_disclaimer": (
+                "Experimental novelty score is a distance ratio relative to normal references, "
+                "not a defect probability, confidence percentage, or universal OOD guarantee."
             ),
             "score_disclaimer": (
                 "Anomaly score is an uncalibrated distance metric relative to the normal reference "
@@ -194,6 +262,14 @@ def run_inspection(
     record.anomalous_area_ratio = spatial.anomalous_area_ratio
     record.regions_json = json.dumps([r.to_dict() for r in spatial.regions])
     record.provenance_json = json.dumps(provenance)
+    record.novelty_status = str(novelty_info["novelty_status"])
+    record.novelty_score = novelty_info["novelty_score"]
+    record.novelty_threshold = novelty_info["novelty_threshold"]
+    record.novelty_calibration_id = str(novelty_info["novelty_calibration_id"])
+    record.novelty_experimental = bool(novelty_info["novelty_experimental"])
+    record.novelty_warning_reason = str(novelty_info["novelty_warning_reason"])
+    record.primary_novelty_disagreement = bool(novelty_info["primary_novelty_disagreement"])
+    record.human_review_recommended = bool(novelty_info["human_review_recommended"])
     record.heatmap_rel_path = hm_path.relative_to(settings.data_dir).as_posix()
     record.overlay_rel_path = ov_path.relative_to(settings.data_dir).as_posix()
     record.mask_rel_path = mk_path.relative_to(settings.data_dir).as_posix()
@@ -212,6 +288,15 @@ def run_inspection(
         "threshold_used": record.threshold_used,
         "score_is_calibrated": record.score_is_calibrated,
         "review_required": record.review_required,
+        "novelty_status": record.novelty_status,
+        "novelty_score": record.novelty_score,
+        "novelty_threshold": record.novelty_threshold,
+        "novelty_calibration_id": record.novelty_calibration_id,
+        "novelty_calibration_scope": novelty_info["novelty_calibration_scope"],
+        "novelty_experimental": record.novelty_experimental,
+        "novelty_warning_reason": record.novelty_warning_reason,
+        "primary_novelty_disagreement": record.primary_novelty_disagreement,
+        "human_review_recommended": record.human_review_recommended,
         "inference_ms": record.inference_ms,
         "regions": [r.to_dict() for r in spatial.regions],
         "anomalous_area_ratio": record.anomalous_area_ratio,

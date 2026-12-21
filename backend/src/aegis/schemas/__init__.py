@@ -91,6 +91,15 @@ class InspectionOut(BaseModel):
     anomalous_area_ratio: float
     regions: list[RegionOut] = Field(default_factory=list)
     provenance: dict[str, Any] = Field(default_factory=dict)
+    novelty_status: str = "unavailable"
+    novelty_score: float | None = None
+    novelty_threshold: float | None = None
+    novelty_calibration_id: str = ""
+    novelty_calibration_scope: dict[str, Any] = Field(default_factory=dict)
+    novelty_experimental: bool = True
+    novelty_warning_reason: str = ""
+    primary_novelty_disagreement: bool = False
+    human_review_recommended: bool = False
     artifacts: dict[str, str | None] = Field(default_factory=dict)
     created_at: datetime
 

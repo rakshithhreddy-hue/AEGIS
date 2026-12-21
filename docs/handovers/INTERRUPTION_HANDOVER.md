@@ -1,10 +1,10 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-21T17:01+05:30`
+**Last Updated**: `2026-12-21T19:57+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Previous Verified Commit**: `8026707` (Phase 17 verified & documented locally, **NOT pushed** to GitHub)
+**Branch**: `master` | **Previous Verified Commit**: `e9b9546` (Phase 18 verified & documented locally, **NOT pushed** to GitHub)
 
-See `docs/research/PHASE_16_ALIGNMENT_RESEARCH_REPORT.md` and `docs/research/PHASE_17_EXPERIMENTAL_VALIDATION_REPORT.md` for complete results.
+See `docs/research/PHASE_18_NOVELTY_WARNING_INTEGRATION_REPORT.md` for the compatibility-scoped novelty calibration contract, decision matrix, DB/API/UI integration, and verification evidence.
 
-- **Latest Result**: Phase 17 proved `StructuralLayoutChecker` stays `EXPERIMENTAL` (`FPR 0.50`, `DEF-016`) and discovered `LightweightNoveltyDetector` default threshold `2.0` fails (`R 0.0667`, `DEF-015`), while **`val`-calibrated threshold `1.2279`** achieves held-out `test` **AUROC `0.9511`, AP `0.9429`, Recall `1.0000`, F1 `0.9375`** (`34.68 ms`). `verify_all.ps1` **EXIT 0** (`42 passed`, build `878ms`).
-- **Next Recommended Action**: Integrate validation-calibrated novelty OOD/disagreement warning into inspection pipeline (or verify `resnet18_v1` once free RAM exceeds `2.0 GB`).
+- **Latest Result**: Phase 18 integrated optional, compatibility-scoped `LightweightNoveltyDetector` warning & disagreement signals across backend, DB migrations, API, `report.json` exports, and frontend UI without altering Phase 13 primary decisions. `verify_all.ps1` **EXIT 0** (`45 passed`, build `1.18s`).
+- **Next Recommended Action**: Live Playwright E2E check of Phase 18 UI states / release-readiness audit, or verify `resnet18_v1` once free RAM exceeds `2.0 GB`.

@@ -97,6 +97,16 @@ class InspectionRecord(Base):
     regions_json: Mapped[str] = mapped_column(Text, default="[]")
     provenance_json: Mapped[str] = mapped_column(Text, default="{}")
 
+    # Optional complementary experimental novelty warning (never overrides primary decision)
+    novelty_status: Mapped[str] = mapped_column(String(24), default="unavailable")
+    novelty_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    novelty_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    novelty_calibration_id: Mapped[str] = mapped_column(String(64), default="")
+    novelty_experimental: Mapped[bool] = mapped_column(Boolean, default=True)
+    novelty_warning_reason: Mapped[str] = mapped_column(Text, default="")
+    primary_novelty_disagreement: Mapped[bool] = mapped_column(Boolean, default=False)
+    human_review_recommended: Mapped[bool] = mapped_column(Boolean, default=False)
+
     # Derived visual artifacts (relative paths under data/)
     original_rel_path: Mapped[str] = mapped_column(Text, default="")
     heatmap_rel_path: Mapped[str] = mapped_column(Text, default="")

@@ -87,6 +87,15 @@ export interface InspectionItem {
   anomalous_area_ratio: number;
   regions: RegionItem[];
   provenance: Record<string, unknown>;
+  novelty_status?: "unavailable" | "normal_range" | "warning" | "error";
+  novelty_score?: number | null;
+  novelty_threshold?: number | null;
+  novelty_calibration_id?: string;
+  novelty_calibration_scope?: Record<string, unknown>;
+  novelty_experimental?: boolean;
+  novelty_warning_reason?: string;
+  primary_novelty_disagreement?: boolean;
+  human_review_recommended?: boolean;
   artifacts: {
     original: string | null;
     heatmap: string | null;

@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T17:01+05:30`
-- **Current Phase**: Phase 17 — Experimental Structural & Novelty Engine Validation Complete (VisA PCB1)
+- **Last Checkpoint**: `2026-12-21T19:57+05:30`
+- **Current Phase**: Phase 18 — Calibrated Novelty Warning, Model Disagreement & Reliability Integration Complete
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -42,6 +42,12 @@
   - Added `backend/tests/test_phase17.py` and `docs/research/PHASE_17_EXPERIMENTAL_VALIDATION_REPORT.md`.
   - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`42 passed, 1 warning`** (`18.99s`), Frontend build **`878ms`**.
 
+- **Phase 18 (verified; Phase 13 remains production baseline)**:
+  - Added compatibility-scoped `NoveltyCalibrationRecord` (SHA-256 fingerprint, `val`-only split enforced, no hardcoded `1.2279`), `check_novelty_calibration_compatibility()`, and `evaluate_novelty_warning()` in `backend/src/aegis/engines/novelty.py`.
+  - Added safe additive SQLite columns on `inspections` (`db/models.py`, `db/session.py`), integrated complementary novelty scoring reusing extracted `features` in `services/inspection.py` (never overrides primary decision; handles missing/incompatible/error safely), updated `schemas/__init__.py`, `api/routes.py`, `report.json`, and accessible frontend badge panel (`frontend/src/types.ts`, `frontend/src/App.tsx`).
+  - Added `backend/tests/test_phase18.py` and `docs/research/PHASE_18_NOVELTY_WARNING_INTEGRATION_REPORT.md`.
+  - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`45 passed, 1 warning`** (`23.76s`), Frontend build **`1.18s`**.
+
 ## Next Recommended Tasks
-1. Optionally integrate validation-calibrated `LightweightNoveltyDetector` as a lightweight OOD/disagreement warning badge inside the inspection service (`services/inspection.py`) while keeping Phase 13 (`0e05bf5`) as the primary detector.
+1. Perform live Playwright E2E check of the Phase 18 novelty badge UI states (`unavailable` / `warning` / `error`) and release-readiness audit.
 2. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.

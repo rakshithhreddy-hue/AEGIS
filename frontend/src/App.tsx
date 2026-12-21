@@ -510,6 +510,48 @@ export default function App() {
                       </div>
                     )}
 
+                    <div
+                      className="row-actions"
+                      style={{ marginBottom: 12, flexWrap: "wrap" }}
+                      data-testid="novelty-panel"
+                    >
+                      {activeInspection.novelty_status === "warning" ? (
+                        <span
+                          className="badge badge-warn"
+                          title="Secondary experimental signal — does not alter primary decision."
+                        >
+                          EXPERIMENTAL NOVELTY WARNING
+                        </span>
+                      ) : activeInspection.novelty_status === "error" ? (
+                        <span className="badge badge-anomaly">NOVELTY CHECK ERROR</span>
+                      ) : activeInspection.novelty_status === "normal_range" ? (
+                        <span className="badge badge-info">NOVELTY: NORMAL RANGE (EXP.)</span>
+                      ) : (
+                        <span className="badge" style={{ opacity: 0.75 }}>
+                          NOVELTY: UNAVAILABLE
+                        </span>
+                      )}
+                      {activeInspection.primary_novelty_disagreement && (
+                        <span className="badge badge-warn">MODEL DISAGREEMENT</span>
+                      )}
+                      {activeInspection.novelty_score !== null &&
+                        activeInspection.novelty_score !== undefined && (
+                          <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                            Ratio: {activeInspection.novelty_score.toFixed(3)} / Thr:{" "}
+                            {activeInspection.novelty_threshold !== null &&
+                            activeInspection.novelty_threshold !== undefined
+                              ? activeInspection.novelty_threshold.toFixed(3)
+                              : "—"}{" "}
+                            (distance ratio, not probability)
+                          </span>
+                        )}
+                      {activeInspection.novelty_warning_reason && (
+                        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                          {activeInspection.novelty_warning_reason}
+                        </span>
+                      )}
+                    </div>
+
                     <div className="kpi-grid">
                       <div className="kpi">
                         <div className="kpi-label">Raw Score (Uncal.)</div>

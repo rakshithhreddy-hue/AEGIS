@@ -13,10 +13,163 @@ NOTE: EXPERIMENTAL. Does NOT claim universal zero-shot or open-world detection.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+import hashlib
+import json
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
+
+
+@dataclass(frozen=True)
+class NoveltyCalibrationRecord:
+    """Compatibility-scoped, validation-only calibration record for LightweightNoveltyDetector."""
+
+    calibration_id: str
+    primary_model_id: str
+    feature_extractor: str
+    detector_algorithm: str
+    product_category: str
+    preprocessing_version: str
+    image_size: int
+    grid_size: int
+    reference_dataset: str
+    validation_split: str
+    threshold_method: str
+    threshold: float
+    baseline_nn_distance: float
+    validation_metrics: dict[str, Any] = field(default_factory=dict)
+    calibrated_at: str = ""
+    experimental: bool = True
+    compatibility_fingerprint: str = ""
+
+    def compute_fingerprint(self) -> str:
+        scope = {
+            "primary_model_id": self.primary_model_id,
+            "feature_extractor": self.feature_extractor,
+            "detector_algorithm": self.detector_algorithm,
+            "product_category": self.product_category,
+            "preprocessing_version": self.preprocessing_version,
+            "image_size": int(self.image_size),
+            "grid_size": int(self.grid_size),
+        }
+        raw = json.dumps(scope, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+    def with_fingerprint(self) -> NoveltyCalibrationRecord:
+        return NoveltyCalibrationRecord(
+            **{**asdict(self), "compatibility_fingerprint": self.compute_fingerprint()}
+        )
+
+    def scope_dict(self) -> dict[str, Any]:
+        return {
+            "primary_model_id": self.primary_model_id,
+            "feature_extractor": self.feature_extractor,
+            "detector_algorithm": self.detector_algorithm,
+            "product_category": self.product_category,
+            "preprocessing_version": self.preprocessing_version,
+            "image_size": int(self.image_size),
+            "grid_size": int(self.grid_size),
+            "reference_dataset": self.reference_dataset,
+            "validation_split": self.validation_split,
+            "threshold_method": self.threshold_method,
+            "experimental": bool(self.experimental),
+            "compatibility_fingerprint": self.compatibility_fingerprint,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def check_novelty_calibration_compatibility(
+    record: NoveltyCalibrationRecord | None,
+    *,
+    model_id: str,
+    feature_extractor: str,
+    detector_algorithm: str,
+    image_size: int,
+    grid_size: int,
+    preprocessing_version: str,
+    product_category: str = "",
+) -> tuple[bool, str]:
+    """Strictly verify a novelty calibration record before applying it at inspection time."""
+    if record is None:
+        return False, "missing_calibration"
+    if record.validation_split != "val":
+        return False, f"invalid_validation_split:{record.validation_split}"
+    if not np.isfinite(record.threshold) or float(record.threshold) <= 0.0:
+        return False, "invalid_threshold"
+    if not record.product_category or not product_category:
+        return False, "missing_product_category"
+    if record.product_category != product_category:
+        return False, "incompatible_product_category"
+    if record.primary_model_id != model_id:
+        return False, "incompatible_model_id"
+    if record.feature_extractor != feature_extractor:
+        return False, "incompatible_feature_extractor"
+    if record.detector_algorithm != detector_algorithm:
+        return False, "incompatible_detector_algorithm"
+    if int(record.image_size) != int(image_size):
+        return False, "incompatible_image_size"
+    if int(record.grid_size) != int(grid_size):
+        return False, "incompatible_grid_size"
+    if record.preprocessing_version != preprocessing_version:
+        return False, "incompatible_preprocessing_version"
+    expected_fp = record.compute_fingerprint()
+    if record.compatibility_fingerprint and record.compatibility_fingerprint != expected_fp:
+        return False, "compatibility_fingerprint_mismatch"
+    if not record.compatibility_fingerprint:
+        return False, "missing_compatibility_fingerprint"
+    return True, "compatible"
+
+
+def evaluate_novelty_warning(
+    *,
+    primary_anomalous: bool,
+    novelty_ratio: float,
+    calibration: NoveltyCalibrationRecord,
+) -> dict[str, Any]:
+    """Evaluate complementary novelty warning without altering the primary anomaly decision."""
+    if not np.isfinite(novelty_ratio):
+        raise ValueError("Novelty ratio is non-finite (NaN/Inf).")
+    thr = float(calibration.threshold)
+    is_novel = bool(float(novelty_ratio) >= thr)
+    disagreement = bool(primary_anomalous != is_novel)
+
+    if not primary_anomalous and not is_novel:
+        status = "normal_range"
+        reason = ""
+        review_rec = False
+    elif not primary_anomalous and is_novel:
+        status = "warning"
+        reason = (
+            "Experimental novelty score reached validation threshold while primary detector "
+            "reported normal; possible domain shift or unseen defect."
+        )
+        review_rec = True
+    elif primary_anomalous and is_novel:
+        status = "warning"
+        reason = "Experimental novelty warning corroborates primary anomaly detection."
+        review_rec = True
+    else:
+        status = "normal_range"
+        reason = (
+            "Primary detector flagged anomalous while experimental novelty remained within "
+            "reference range; primary anomaly decision is preserved."
+        )
+        review_rec = True
+
+    return {
+        "novelty_status": status,
+        "novelty_score": round(float(novelty_ratio), 4),
+        "novelty_threshold": round(thr, 4),
+        "novelty_calibration_id": calibration.calibration_id,
+        "novelty_calibration_scope": calibration.scope_dict(),
+        "novelty_experimental": bool(calibration.experimental),
+        "novelty_warning_reason": reason,
+        "primary_novelty_disagreement": disagreement,
+        "human_review_recommended": review_rec,
+    }
 
 
 @dataclass(frozen=True)
