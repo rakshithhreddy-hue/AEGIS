@@ -1,25 +1,17 @@
 # AEGIS — Master Continuation Prompt
 
-Resume **AEGIS — Spatial Intelligence** at the only authorised root:
-`F:\ENGINEERING PROJECTS\AEGIS`
+Resume **AEGIS — Spatial Intelligence** at `F:\ENGINEERING PROJECTS\AEGIS` (`master`, last verified engineering commit `5d1ffa0`, **NOT pushed** to GitHub).
 
-## Mandatory Startup Handshake
-1. Read `AGENTS.md`, `docs/handovers/LIVE_PROGRESS.md`, `docs/handovers/CURRENT_PHASE.md`, `docs/handovers/PHASE_HISTORY.md`, `docs/project/REQUIREMENT_TRACEABILITY.md`, and `docs/quality/DEFECT_REGISTER.md`.
-2. Run `git status` and `git log -n 5 --oneline` to verify the repository matches the handover.
-3. Check available RAM and `F:` disk space before loading neural models.
-4. Run `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\doctor.ps1"` to verify the local runtime.
-5. Run `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\verify_all.ps1"` whenever code changes are made.
+## Mandatory Incoming Handshake
+1. Run `git status` and `git log -n 8 --oneline`.
+2. Read `AGENTS.md`, `docs/handovers/FINAL_CONTEXT_HANDOVER.md`, `docs/handovers/LIVE_PROGRESS.md`, `docs/research/PHASE_10B_OPTIMISATION_REPORT.md`, and `docs/project/REQUIREMENT_TRACEABILITY.md`.
+3. Run `& "F:\ENGINEERING PROJECTS\AEGIS\scripts\doctor.ps1"` and print an incoming handshake with actual RAM, disk, and Git state.
+4. Preserve all existing commits, benchmark reports, and `data/datasets/VisA_20220922.tar` (CC BY 4.0). Do not push to GitHub. Do not implement video/VIGIL.
 
-## Current Verified Architecture
-- FastAPI backend (`backend/src/aegis/`), SQLite (WAL + safe additive migrations), React 19 + TypeScript + Vite frontend (`frontend/src/`).
-- Engines: `ingestion`, `quality`, `preprocessing` (letterbox + inverse map + overlap tiling + Hann stitching), `features` (`multiscale_texture_v1`, `mobilenet_v3_small_v1` verified on CPU, `resnet18_v1` lazy interface), `anomaly` (`padim_lite`, `patchcore_lite`), `spatial`, `evaluation` (image + pixel metrics + threshold sweep), `datasets` (manifests, SHA-256, duplicate & leakage detection).
-- Services: `models` (draft/fit/activate/deactivate/SHA-256 verify), `inspection` (reliability states, abstention, review notes), `batch` (bounded `Semaphore(1)`, cancellation, restart recovery, JSON/CSV export).
-- Frontend tabs: `Inspect`, `Batch`, `Datasets`, `Models`, `Benchmarks`, `History`, `System`.
-- Ops scripts: `env.ps1`, `start_dev.ps1`, `doctor.ps1`, `verify_all.ps1`, `verify_e2e.py`, `backup.ps1`, `restore.ps1`, `run_benchmark.py`.
-
-## Hard Rules
-- Strictly **image-only** (no video, no VIGIL, no hardware integration).
-- Keep all AEGIS files strictly inside `F:\ENGINEERING PROJECTS\AEGIS`.
-- Do **not** push to GitHub without explicit user authorisation.
-- Never reset/discard/stash uncommitted changes.
-- Never fabricate scores, confidence percentages, datasets, or test results.
+## Exact Next Milestone — Phase 12
+Wire `select_pixel_validation_threshold()` (Phase 11, `backend/src/aegis/engines/evaluation.py`) into `scripts/run_benchmark.py` via `--calibrate-pixel`:
+- Calibrate strictly on `val` masks (never `test`).
+- Evaluate on untouched held-out `test` of `data/datasets/visa_pcb1/`.
+- Compare IoU, Dice, Pixel AP, Pixel AUROC, and AU-PRO against Phase 10B (`0.0238 / 0.0392 / 0.1280 / 0.9150 / 0.6876`).
+- Preserve image-level detection performance (`0.9978`–`1.0000` AUROC).
+- Add regression tests, run `scripts/verify_all.ps1`, update handovers, and commit locally.
