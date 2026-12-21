@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T10:53+05:30`
-- **Current Phase**: Phase 15 — Hybrid Two-Stage Detection & Localisation Complete (Val Passed, Held-Out Test Mixed; Phase 13 Preserved)
+- **Last Checkpoint**: `2026-12-21T16:57+05:30`
+- **Current Phase**: Phase 16 — Hybrid Score Alignment & Per-Stage Pixel Calibration Complete (Not Promoted; Phase 13 Preserved)
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -30,6 +30,12 @@
   - `val` (`n=40`): preserved Image AUROC `0.9650` / FPR `0.05`, improved Pixel AP `0.0764→0.0980` (+28.3%), AU-PRO `0.8175→0.8395`, IoU `0.0583→0.0737` (+26.4%), Dice `0.1027→0.1291` (+25.7%), Stage 2 invoked `50.0%`, RSS `420.1 MB`.
   - Held-out `test` (`n=60`, single run): preserved Image AUROC **`0.9978`** / FPR **`0.0000`**, Stage 2 invoked `33.3%`, latency `258.0 ms`, **AU-PRO improved `0.6903→0.7306` (+0.0403)**, **but** Pixel AP `0.1328→0.0935`, IoU `0.0279→0.0095`, Dice `0.0475→0.0180` due to Stage 1/Stage 2 score-scale mismatch with a single pixel threshold. **Not promoted** over Phase 13 (`0e05bf5`).
 
+- **Phase 16 (recovered, audited, verified; Phase 13 preserved)**:
+  - Preserved recovered `data/reports/phase16_alignment_val.json` and `data/reports/phase16_alignment_final_test.json` unchanged; hardened `scripts/phase16_alignment_experiment.py` (NaN/Inf, zero-var, shape mismatch, invalid strategy checks, metadata fields) and added `backend/tests/test_phase16.py`.
+  - `val` (`n=40`): `zscore_blend_50` won (Pixel AP `0.0764→0.1123`, AU-PRO `0.8175→0.8486`, Pixel AUROC `0.9471→0.9563`, IoU `0.0583→0.0711`, Dice `0.1027→0.1248`; Stage 1 Image AUROC `0.9650`, FPR `0.0500`; `aligned_blend_50` is affine-equivalent).
+  - Held-out `test` (`n=60`, single frozen run `zscore_blend_50`): preserved Image AUROC **`0.9978`** / FPR **`0.0000`** (S2 `33.3%`), achieved best **Pixel AUROC `0.9194`** and **AU-PRO `0.7244`** (`+0.0341` vs P13), recovered most of P15's regression (AP `0.0935→0.1184`, IoU `0.0095→0.0213`, Dice `0.0180→0.0373`), **but** remained below P13 on Pixel AP (`0.1328`), IoU (`0.0279`), and Dice (`0.0475`) at `476.1 ms` / `742.3 MB` RSS. **Rejected for default promotion**; Phase 13 (`0e05bf5`) remains baseline.
+  - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`40 passed, 1 warning`** (`36.54s`), Frontend build **`1.55s`**.
+
 ## Next Recommended Tasks
-1. **Phase 16**: Add per-stage pixel threshold calibration / z-score alignment (strictly on `val`) so Stage 1 and Stage 2 maps share a consistent operating threshold.
-2. Verify `resnet18_v1` only when free RAM exceeds `2.0 GB`.
+1. Advance structural-anomaly validation (`AEGIS-REQ-14`, `engines/structural.py`) or lightweight novelty/disagreement validation (`AEGIS-REQ-15`, `engines/novelty.py`) on VisA PCB1 (`val`-first, zero test tuning) with focused regression tests.
+2. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
