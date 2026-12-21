@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T16:57+05:30`
-- **Current Phase**: Phase 16 — Hybrid Score Alignment & Per-Stage Pixel Calibration Complete (Not Promoted; Phase 13 Preserved)
+- **Last Checkpoint**: `2026-12-21T17:01+05:30`
+- **Current Phase**: Phase 17 — Experimental Structural & Novelty Engine Validation Complete (VisA PCB1)
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -36,6 +36,12 @@
   - Held-out `test` (`n=60`, single frozen run `zscore_blend_50`): preserved Image AUROC **`0.9978`** / FPR **`0.0000`** (S2 `33.3%`), achieved best **Pixel AUROC `0.9194`** and **AU-PRO `0.7244`** (`+0.0341` vs P13), recovered most of P15's regression (AP `0.0935→0.1184`, IoU `0.0095→0.0213`, Dice `0.0180→0.0373`), **but** remained below P13 on Pixel AP (`0.1328`), IoU (`0.0279`), and Dice (`0.0475`) at `476.1 ms` / `742.3 MB` RSS. **Rejected for default promotion**; Phase 13 (`0e05bf5`) remains baseline.
   - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`40 passed, 1 warning`** (`36.54s`), Frontend build **`1.55s`**.
 
+- **Phase 17 (verified; Phase 13 remains production baseline)**:
+  - Evaluated `StructuralLayoutChecker` (`AEGIS-REQ-14`) on VisA PCB1 `val` (`n=40`): `1.223 ms`/image, `recall=1.0000`, `precision=0.6667`, `FPR=0.5000` (`DEF-016`: remains `EXPERIMENTAL`).
+  - Evaluated `LightweightNoveltyDetector` (`AEGIS-REQ-15`, MobileNetV3-Small `128-dim` global mean+std): default hardcoded threshold `2.0` missed **`93.3%`** of held-out `test` anomalies (`F1=0.1250`, `DEF-015`). Validation-calibrated Youden threshold **`1.2279`** achieved held-out `test` **`AUROC=0.9511`**, **`AP=0.9429`**, **`Recall=1.0000` (`30/30`)**, **`Precision=0.8824`**, **`F1=0.9375`**, `FPR=0.1333`, **`34.68 ms`/image**.
+  - Added `backend/tests/test_phase17.py` and `docs/research/PHASE_17_EXPERIMENTAL_VALIDATION_REPORT.md`.
+  - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`42 passed, 1 warning`** (`18.99s`), Frontend build **`878ms`**.
+
 ## Next Recommended Tasks
-1. Advance structural-anomaly validation (`AEGIS-REQ-14`, `engines/structural.py`) or lightweight novelty/disagreement validation (`AEGIS-REQ-15`, `engines/novelty.py`) on VisA PCB1 (`val`-first, zero test tuning) with focused regression tests.
+1. Optionally integrate validation-calibrated `LightweightNoveltyDetector` as a lightweight OOD/disagreement warning badge inside the inspection service (`services/inspection.py`) while keeping Phase 13 (`0e05bf5`) as the primary detector.
 2. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
