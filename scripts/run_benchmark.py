@@ -22,7 +22,6 @@ from typing import Any
 import cv2
 import numpy as np
 import psutil
-
 from aegis.core.config import get_settings
 from aegis.core.paths import ensure_within_root
 from aegis.engines.anomaly import create_detector
@@ -30,6 +29,7 @@ from aegis.engines.datasets import build_dataset_manifest
 from aegis.engines.evaluation import (
     evaluate_pixel_metrics,
     evaluate_predictions,
+    select_pixel_validation_threshold,
     select_validation_threshold,
 )
 from aegis.engines.features import get_feature_extractor
@@ -45,6 +45,8 @@ def run_benchmark(
     grid_size: int = 16,
     calibration_method: str = "youden",
     max_memory_patches: int = 2048,
+    calibrate_pixel: bool = False,
+    pixel_candidates: int = 32,
     output_path: Path | None = None,
     csv_path: Path | None = None,
 ) -> dict[str, Any]:
@@ -75,10 +77,18 @@ def run_benchmark(
         train_feats.append(extractor.extract(lb))
     fit_info = detector.fit(train_feats)
 
-    def _eval_split(items, split_name: str, threshold: float, allow_tune: bool = False):
+    def _eval_split(
+        items,
+        split_name: str,
+        threshold: float,
+        pixel_threshold: float | None = None,
+        allow_tune: bool = False,
+    ):
         labels: list[int] = []
         scores: list[float] = []
         latencies: list[float] = []
+        gt_masks: list[np.ndarray] = []
+        score_maps: list[np.ndarray] = []
         px_ious: list[float] = []
         px_dices: list[float] = []
         px_aurocs: list[float] = []
@@ -105,25 +115,40 @@ def run_benchmark(
                         gt = cv2.resize(
                             gt, (full_map.shape[1], full_map.shape[0]), interpolation=cv2.INTER_NEAREST
                         )
-                    pm = evaluate_pixel_metrics(gt, full_map, threshold=threshold)
-                    px_ious.append(pm.iou)
-                    px_dices.append(pm.dice)
-                    if pm.pixel_auroc is not None:
-                        px_aurocs.append(pm.pixel_auroc)
-                    if pm.pixel_ap is not None:
-                        px_aps.append(pm.pixel_ap)
-                    if pm.pro_auc is not None:
-                        px_pros.append(pm.pro_auc)
+                    gt_masks.append(gt)
+                    score_maps.append(full_map)
 
         cal_info: dict[str, Any] = {}
         eff_thr = threshold
         if allow_tune and len(set(labels)) == 2:
             cal_info = select_validation_threshold(labels, scores, method=calibration_method)
             eff_thr = float(cal_info["threshold"])
+
+        pixel_cal_info: dict[str, Any] = {}
+        eff_px_thr = float(pixel_threshold) if pixel_threshold is not None else float(threshold)
+        if allow_tune and calibrate_pixel and gt_masks:
+            pixel_cal_info = select_pixel_validation_threshold(
+                gt_masks, score_maps, num_candidates=pixel_candidates
+            )
+            eff_px_thr = float(pixel_cal_info["threshold"])
+
+        for gt, full_map in zip(gt_masks, score_maps, strict=True):
+            pm = evaluate_pixel_metrics(gt, full_map, threshold=eff_px_thr)
+            px_ious.append(pm.iou)
+            px_dices.append(pm.dice)
+            if pm.pixel_auroc is not None:
+                px_aurocs.append(pm.pixel_auroc)
+            if pm.pixel_ap is not None:
+                px_aps.append(pm.pixel_ap)
+            if pm.pro_auc is not None:
+                px_pros.append(pm.pro_auc)
+
         ev = evaluate_predictions(labels, scores, threshold=eff_thr, latencies_ms=latencies)
         result = {
             **ev.to_dict(),
             "calibration": cal_info,
+            "pixel_threshold": round(eff_px_thr, 6),
+            "pixel_calibration": pixel_cal_info,
             "pixel_mask_count": len(px_ious),
             "mean_pixel_iou": round(float(np.mean(px_ious)), 4) if px_ious else None,
             "mean_pixel_dice": round(float(np.mean(px_dices)), 4) if px_dices else None,
@@ -131,16 +156,27 @@ def run_benchmark(
             "mean_pixel_ap": round(float(np.mean(px_aps)), 4) if px_aps else None,
             "mean_pro_auc": round(float(np.mean(px_pros)), 4) if px_pros else None,
         }
-        return result, eff_thr
+        return result, eff_thr, eff_px_thr
 
     selected_thr = float(detector.threshold)
+    selected_px_thr = selected_thr
     val_res = None
     if val_items:
-        val_res, selected_thr = _eval_split(val_items, "val", selected_thr, allow_tune=True)
+        val_res, selected_thr, selected_px_thr = _eval_split(
+            val_items, "val", selected_thr, pixel_threshold=None, allow_tune=True
+        )
+        if not calibrate_pixel:
+            selected_px_thr = selected_thr
 
     test_res = None
     if test_items:
-        test_res, _ = _eval_split(test_items, "test", selected_thr, allow_tune=False)
+        test_res, _, _ = _eval_split(
+            test_items,
+            "test",
+            selected_thr,
+            pixel_threshold=selected_px_thr,
+            allow_tune=False,
+        )
 
     report: dict[str, Any] = {
         "dataset": ds_dir.name,
@@ -148,11 +184,13 @@ def run_benchmark(
         "feature_extractor": feature_extractor,
         "image_size": image_size,
         "grid_size": grid_size,
+        "calibrate_pixel": calibrate_pixel,
         "duplicate_count": len(manifest.duplicates),
         "leakage_hash_count": len(manifest.split_leakage),
         "process_rss_mb": round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 1),
         "fit": fit_info,
         "selected_threshold": selected_thr,
+        "selected_pixel_threshold": selected_px_thr,
         "score_is_calibrated": False,
         "val": val_res,
         "test": test_res,
@@ -228,6 +266,17 @@ def main() -> int:
         default="youden",
         choices=["youden", "f1", "recall_at_min", "precision_at_min"],
     )
+    parser.add_argument(
+        "--calibrate-pixel",
+        action="store_true",
+        help="Decouple pixel threshold calibration strictly on validation ground-truth masks.",
+    )
+    parser.add_argument(
+        "--pixel-candidates",
+        type=int,
+        default=32,
+        help="Number of candidate thresholds evaluated for validation pixel Dice calibration.",
+    )
     parser.add_argument("--output", default=None, help="Output JSON report path inside AEGIS_ROOT")
     parser.add_argument("--csv", default=None, help="Output CSV summary path inside AEGIS_ROOT")
     args = parser.parse_args()
@@ -242,6 +291,8 @@ def main() -> int:
         grid_size=args.grid_size,
         calibration_method=args.calibration,
         max_memory_patches=args.max_memory_patches,
+        calibrate_pixel=args.calibrate_pixel,
+        pixel_candidates=args.pixel_candidates,
         output_path=out_path,
         csv_path=csv_path,
     )
