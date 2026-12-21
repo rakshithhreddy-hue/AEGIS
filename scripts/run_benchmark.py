@@ -44,6 +44,7 @@ def run_benchmark(
     image_size: int = 256,
     grid_size: int = 16,
     calibration_method: str = "youden",
+    max_memory_patches: int = 2048,
     output_path: Path | None = None,
     csv_path: Path | None = None,
 ) -> dict[str, Any]:
@@ -64,7 +65,7 @@ def run_benchmark(
         raise ValueError("Dataset requires at least 1 train/normal image.")
 
     extractor = get_feature_extractor(feature_extractor, grid_size=grid_size)
-    detector = create_detector(algorithm)
+    detector = create_detector(algorithm, {"max_memory_patches": max_memory_patches})
 
     train_feats = []
     for it in train_items:
@@ -221,6 +222,7 @@ def main() -> int:
     parser.add_argument("--extractor", default="multiscale_texture_v1")
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--grid-size", type=int, default=16)
+    parser.add_argument("--max-memory-patches", type=int, default=2048)
     parser.add_argument(
         "--calibration",
         default="youden",
@@ -239,6 +241,7 @@ def main() -> int:
         image_size=args.image_size,
         grid_size=args.grid_size,
         calibration_method=args.calibration,
+        max_memory_patches=args.max_memory_patches,
         output_path=out_path,
         csv_path=csv_path,
     )

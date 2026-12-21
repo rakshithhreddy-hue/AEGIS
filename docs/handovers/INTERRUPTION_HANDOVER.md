@@ -1,15 +1,15 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-21T09:36+05:30`
+**Last Updated**: `2026-12-21T09:57+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
 **Branch**: `master` (local commits only — **NOT pushed** to GitHub)
 
 ## Verified State
-- **Phase 10 Complete**: Added validation-only `recall_at_min`, `precision_at_min`, and `max_fnr` threshold calibration (`engines/evaluation.py` + `scripts/run_benchmark.py` + `test_phase10.py`).
-- **Real VisA PCB1 Results (`test`, `n=60`, `30` pixel masks)**:
-  - `256px / g16 / youden`: Image AUROC `1.0000`, AP `1.0000`, Recall `0.7667`, F1 `0.8679`, FPR `0.0000`, Pixel AUROC `0.8792`, AU-PRO `0.5839`, `25.3 ms`.
-  - `512px / g32 / recall_at_min(0.95)`: Image AUROC `0.9522`, Recall **`0.9000`**, F1 **`0.9000`**, FNR **`0.1000`**, Pixel AUROC **`0.9035`**, AU-PRO **`0.6518`**, `62.3 ms`, `419.7 MB` RSS.
-- **Verification**: `doctor.ps1` **10/10 PASS**, `verify_all.ps1` **EXIT 0** (Ruff `0`, Pytest **32/32 passed**, Frontend build `1.64s`).
+- **Phase 10B Complete**: Both sequential VisA PCB1 experiments finished cleanly and saved under `data/reports/`:
+  - `phase10b_pcb1_mnv3_256_g16_recall_b2048_20261221_094840.{json,csv}`: Image AUROC **`1.0000`**, AP **`1.0000`**, P `1.0000`, R `0.6667`, F1 `0.8000`, FPR `0.0000`, Pixel AUROC `0.8792`, AU-PRO `0.5839`, latency `26.96 ms`, RSS `404.0 MB`.
+  - `phase10b_pcb1_mnv3_512_g32_recall_b4096_20261221_094840.{json,csv}`: Image AUROC **`0.9978`**, AP **`0.9978`**, P `1.0000`, R `0.6667`, F1 `0.8000`, FPR `0.0000`, Pixel AUROC **`0.9150`**, Pixel AP **`0.1280`**, AU-PRO **`0.6876`**, latency `108.42 ms`, RSS `419.6 MB`.
+- **Report**: `docs/research/PHASE_10B_OPTIMISATION_REPORT.md`
+- **Dataset**: `data/datasets/VisA_20220922.tar` (CC BY 4.0) preserved intact; leak-free `data/datasets/visa_pcb1/` unchanged.
 
-## Next Recommended Task
-Test `256px / g16` with `recall_at_min(0.95)` and investigate raising `patchcore_lite` memory bank size for `512px / g32`.
+## Exact Next Action (Phase 11)
+Decouple pixel-level segmentation threshold from image-level decision threshold (calibrated on `val` masks only) to raise IoU/Dice, and compare against current `0.0238 / 0.0392` baseline.
