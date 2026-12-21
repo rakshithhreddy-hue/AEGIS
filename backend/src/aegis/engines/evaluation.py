@@ -361,3 +361,64 @@ def threshold_sweep(
             }
         )
     return out
+
+
+def select_pixel_validation_threshold(
+    gt_masks: list[np.ndarray],
+    score_maps: list[np.ndarray],
+    num_candidates: int = 32,
+) -> dict[str, Any]:
+    """Select a pixel-level segmentation threshold strictly on validation masks (max Dice/F1).
+
+    Decouples pixel segmentation thresholding from image-level classification thresholding
+    to avoid using a single threshold for both tasks.
+    """
+    if not gt_masks or len(gt_masks) != len(score_maps):
+        raise ValueError("gt_masks and score_maps must be non-empty lists of equal length.")
+    if num_candidates < 2:
+        raise ValueError(f"num_candidates must be >= 2, got {num_candidates}.")
+
+    flat_gt: list[np.ndarray] = []
+    flat_sc: list[np.ndarray] = []
+    for gt, sm in zip(gt_masks, score_maps, strict=True):
+        g = (np.asarray(gt) > 0).astype(np.uint8)
+        s = np.asarray(sm, dtype=np.float64)
+        if g.ndim != 2 or s.ndim != 2 or g.shape != s.shape or g.size == 0:
+            raise ValueError("Each gt_mask and score_map pair must be matching non-empty 2D arrays.")
+        if not np.all(np.isfinite(s)):
+            raise ValueError("score_map contains non-finite (NaN/Inf) values.")
+        flat_gt.append(g.ravel())
+        flat_sc.append(s.ravel())
+
+    y_true = np.concatenate(flat_gt)
+    y_score = np.concatenate(flat_sc)
+    if len(np.unique(y_true)) < 2:
+        raise ValueError("Pixel threshold calibration requires both normal and anomalous pixels.")
+
+    s_min, s_max = float(np.min(y_score)), float(np.max(y_score))
+    if s_max <= s_min:
+        raise ValueError("score_maps are constant; cannot calibrate pixel threshold.")
+
+    candidates = np.linspace(s_min, s_max, int(num_candidates))
+    best_thr = float(candidates[0])
+    best_dice = -1.0
+    best_iou = 0.0
+    for thr in candidates:
+        y_pred = y_score >= thr
+        inter = int(np.sum((y_true == 1) & y_pred))
+        union = int(np.sum((y_true == 1) | y_pred))
+        denom = int(np.sum(y_true == 1) + np.sum(y_pred))
+        dice = (2.0 * inter / denom) if denom > 0 else 0.0
+        if dice > best_dice:
+            best_dice = dice
+            best_iou = (inter / union) if union > 0 else 0.0
+            best_thr = float(thr)
+
+    return {
+        "method": "pixel_dice_max",
+        "threshold": best_thr,
+        "val_pixel_dice": round(best_dice, 4),
+        "val_pixel_iou": round(best_iou, 4),
+        "pixel_mask_count": len(gt_masks),
+        "calibrated_on_validation": True,
+    }
