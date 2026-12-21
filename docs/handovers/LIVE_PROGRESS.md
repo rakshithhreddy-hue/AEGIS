@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T19:57+05:30`
-- **Current Phase**: Phase 18 — Calibrated Novelty Warning, Model Disagreement & Reliability Integration Complete
+- **Last Checkpoint**: `2026-12-21T20:29+05:30`
+- **Current Phase**: Phase 19 — Live Playwright E2E (Novelty UI States) & Release-Readiness Audit Complete
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -48,6 +48,11 @@
   - Added `backend/tests/test_phase18.py` and `docs/research/PHASE_18_NOVELTY_WARNING_INTEGRATION_REPORT.md`.
   - `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`45 passed, 1 warning`** (`23.76s`), Frontend build **`1.18s`**.
 
+- **Phase 19 (verified; Phase 13 remains production baseline)**:
+  - Executed live Playwright E2E (`scripts/verify_phase19_e2e.py`, isolated SQLite + FastAPI + Vite dev server + headless Microsoft Edge, zero HTTP mocking): **EXIT 0**, `0` console errors, `0` failed requests.
+  - Verified all 4 Phase 18 novelty badge UI states (`unavailable`, `normal_range`, `warning` + `MODEL DISAGREEMENT`, `error`) and visually inspected `03_novelty_warning.png` and `04_novelty_error.png`.
+  - Audited API endpoint latency and `.gitignore` / ops scripts (`docs/research/PHASE_19_E2E_AND_RELEASE_AUDIT.md`); logged `DEF-017` (Low: cold-start `12.9s` on `GET /api/v1/models/extractors` due to lazy `torch`/`torchvision` import).
+
 ## Next Recommended Tasks
-1. Perform live Playwright E2E check of the Phase 18 novelty badge UI states (`unavailable` / `warning` / `error`) and release-readiness audit.
+1. Fix `DEF-017` by probing cached model weights without importing `torch` on `GET /api/v1/models/extractors` (for instant cold UI hydration).
 2. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.

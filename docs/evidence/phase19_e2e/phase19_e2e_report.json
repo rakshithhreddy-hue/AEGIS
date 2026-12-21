@@ -1,0 +1,16 @@
+{
+  "verified_states": {
+    "unavailable": "NOVELTY: UNAVAILABLE\nmissing_calibration",
+    "normal_range": "NOVELTY: NORMAL RANGE (EXP.)\nRatio: 0.000 / Thr: 50.000 (distance ratio, not probability)",
+    "warning": "EXPERIMENTAL NOVELTY WARNING\nMODEL DISAGREEMENT\nRatio: 0.708 / Thr: 0.010 (distance ratio, not probability)\nExperimental novelty score reached validation threshold while primary detector reported normal; possible domain shift or unseen defect.",
+    "error": "NOVELTY CHECK ERROR\nnovelty_error:RuntimeError:e2e_simulated_failure"
+  },
+  "console_errors": [],
+  "failed_requests": [],
+  "screenshots": [
+    "01_novelty_unavailable.png",
+    "02_novelty_normal_range.png",
+    "03_novelty_warning.png",
+    "04_novelty_error.png"
+  ]
+}
