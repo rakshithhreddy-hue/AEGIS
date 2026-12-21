@@ -47,6 +47,7 @@ def run_benchmark(
     max_memory_patches: int = 2048,
     calibrate_pixel: bool = False,
     pixel_candidates: int = 32,
+    pixel_smooth_sigma: float = 0.0,
     output_path: Path | None = None,
     csv_path: Path | None = None,
 ) -> dict[str, Any]:
@@ -111,6 +112,13 @@ def run_benchmark(
                 gt = cv2.imread(str(gt_path), cv2.IMREAD_GRAYSCALE)
                 if gt is not None:
                     full_map = inverse_map_score_map(pred.patch_score_map, meta)
+                    if pixel_smooth_sigma > 0.0:
+                        full_map = cv2.GaussianBlur(
+                            full_map.astype(np.float32),
+                            (0, 0),
+                            sigmaX=float(pixel_smooth_sigma),
+                            sigmaY=float(pixel_smooth_sigma),
+                        )
                     if gt.shape != full_map.shape:
                         gt = cv2.resize(
                             gt, (full_map.shape[1], full_map.shape[0]), interpolation=cv2.INTER_NEAREST
@@ -185,6 +193,7 @@ def run_benchmark(
         "image_size": image_size,
         "grid_size": grid_size,
         "calibrate_pixel": calibrate_pixel,
+        "pixel_smooth_sigma": float(pixel_smooth_sigma),
         "duplicate_count": len(manifest.duplicates),
         "leakage_hash_count": len(manifest.split_leakage),
         "process_rss_mb": round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 1),
@@ -277,6 +286,12 @@ def main() -> int:
         default=32,
         help="Number of candidate thresholds evaluated for validation pixel Dice calibration.",
     )
+    parser.add_argument(
+        "--pixel-smooth-sigma",
+        type=float,
+        default=0.0,
+        help="Optional Gaussian smoothing sigma applied to full-resolution anomaly maps (0 disables).",
+    )
     parser.add_argument("--output", default=None, help="Output JSON report path inside AEGIS_ROOT")
     parser.add_argument("--csv", default=None, help="Output CSV summary path inside AEGIS_ROOT")
     args = parser.parse_args()
@@ -293,6 +308,7 @@ def main() -> int:
         max_memory_patches=args.max_memory_patches,
         calibrate_pixel=args.calibrate_pixel,
         pixel_candidates=args.pixel_candidates,
+        pixel_smooth_sigma=args.pixel_smooth_sigma,
         output_path=out_path,
         csv_path=csv_path,
     )
