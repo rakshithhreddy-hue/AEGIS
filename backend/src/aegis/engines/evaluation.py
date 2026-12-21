@@ -96,10 +96,17 @@ def select_validation_threshold(
     val_labels: list[int] | np.ndarray,
     val_scores: list[float] | np.ndarray,
     method: str = "youden",
+    min_recall: float = 0.95,
+    min_precision: float = 0.95,
+    max_fnr: float | None = None,
 ) -> dict[str, Any]:
     """Select a decision threshold strictly from a labeled validation split."""
     y_true = np.asarray(val_labels, dtype=np.int32)
     y_score = np.asarray(val_scores, dtype=np.float64)
+    if y_true.shape != y_score.shape or y_true.size == 0:
+        raise ValueError("val_labels and val_scores must be non-empty arrays of equal length.")
+    if not np.all(np.isfinite(y_score)):
+        raise ValueError("val_scores contains non-finite (NaN/Inf) values.")
     if len(np.unique(y_true)) < 2:
         raise ValueError("Threshold calibration requires both normal (0) and anomaly (1) samples.")
 
@@ -133,7 +140,64 @@ def select_validation_threshold(
             "calibrated_on_validation": True,
         }
 
-    raise ValueError(f"Unsupported calibration method '{method}'. Use 'youden' or 'f1'.")
+    if method == "recall_at_min":
+        target_recall = (1.0 - float(max_fnr)) if max_fnr is not None else float(min_recall)
+        if not (0.0 < target_recall <= 1.0):
+            raise ValueError(f"target_recall must be in (0.0, 1.0], got {target_recall}.")
+        candidates = np.sort(np.unique(y_score))
+        # Choose the highest threshold that still satisfies recall >= target_recall.
+        best_thr = float(candidates[0])
+        best_ev = evaluate_predictions(y_true, y_score, threshold=best_thr)
+        for thr in candidates:
+            ev = evaluate_predictions(y_true, y_score, threshold=float(thr))
+            if ev.recall >= target_recall:
+                best_thr = float(thr)
+                best_ev = ev
+            else:
+                break
+        return {
+            "method": "recall_at_min",
+            "threshold": best_thr,
+            "target_min_recall": round(target_recall, 4),
+            "val_recall": best_ev.recall,
+            "val_precision": best_ev.precision,
+            "val_fpr": best_ev.fpr,
+            "val_fnr": best_ev.fnr,
+            "calibrated_on_validation": True,
+        }
+
+    if method == "precision_at_min":
+        target_prec = float(min_precision)
+        if not (0.0 < target_prec <= 1.0):
+            raise ValueError(f"min_precision must be in (0.0, 1.0], got {target_prec}.")
+        candidates = np.sort(np.unique(y_score))
+        # Choose the lowest threshold that still satisfies precision >= target_prec.
+        found_thr: float | None = None
+        found_ev = None
+        for thr in candidates:
+            ev = evaluate_predictions(y_true, y_score, threshold=float(thr))
+            if ev.precision >= target_prec:
+                found_thr = float(thr)
+                found_ev = ev
+                break
+        if found_thr is None or found_ev is None:
+            found_thr = float(candidates[-1])
+            found_ev = evaluate_predictions(y_true, y_score, threshold=found_thr)
+        return {
+            "method": "precision_at_min",
+            "threshold": found_thr,
+            "target_min_precision": round(target_prec, 4),
+            "val_recall": found_ev.recall,
+            "val_precision": found_ev.precision,
+            "val_fpr": found_ev.fpr,
+            "val_fnr": found_ev.fnr,
+            "calibrated_on_validation": True,
+        }
+
+    raise ValueError(
+        f"Unsupported calibration method '{method}'. "
+        "Use 'youden', 'f1', 'recall_at_min', or 'precision_at_min'."
+    )
 
 
 @dataclass(frozen=True)

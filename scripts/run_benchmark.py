@@ -221,7 +221,11 @@ def main() -> int:
     parser.add_argument("--extractor", default="multiscale_texture_v1")
     parser.add_argument("--image-size", type=int, default=256)
     parser.add_argument("--grid-size", type=int, default=16)
-    parser.add_argument("--calibration", default="youden", choices=["youden", "f1"])
+    parser.add_argument(
+        "--calibration",
+        default="youden",
+        choices=["youden", "f1", "recall_at_min", "precision_at_min"],
+    )
     parser.add_argument("--output", default=None, help="Output JSON report path inside AEGIS_ROOT")
     parser.add_argument("--csv", default=None, help="Output CSV summary path inside AEGIS_ROOT")
     args = parser.parse_args()
