@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 360" width="1100" height="360">
+  <rect width="1100" height="360" rx="12" fill="#0f172a"/>
+  <text x="36" y="38" font-family="Segoe UI, system-ui, sans-serif" font-size="19" font-weight="800" fill="#f8fafc">VisA PCB1 Held-Out Test Benchmark Progression (n=60, 30 Pixel Masks)</text>
+  <text x="36" y="58" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#94a3b8">Measured held-out test metrics (MobileNetV3-Small + PatchCore-Lite, CPU) · Phase 13 (0e05bf5) is the verified production baseline</text>
+
+  <!-- Chart 1: Image & Pixel AUROC / AU-PRO -->
+  <text x="36" y="92" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#38bdf8">Image AUROC, Pixel AUROC &amp; AU-PRO (0.00 – 1.00)</text>
+
+  <!-- Phase 10B -->
+  <text x="36" y="124" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">Phase 10B (512px/g32/b4096)</text>
+  <rect x="260" y="112" width="380" height="14" rx="3" fill="#334155"/>
+  <rect x="260" y="112" width="379" height="14" rx="3" fill="#34d399"/>
+  <text x="650" y="124" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#cbd5e1">Img 0.9978 · PX 0.9150 · PRO 0.6876</text>
+
+  <!-- Phase 12 -->
+  <text x="36" y="158" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">Phase 12 (+ --calibrate-pixel)</text>
+  <rect x="260" y="146" width="380" height="14" rx="3" fill="#334155"/>
+  <rect x="260" y="146" width="348" height="14" rx="3" fill="#38bdf8"/>
+  <text x="650" y="158" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#cbd5e1">Img 0.9978 · PX 0.9150 · IoU +17.2%</text>
+
+  <!-- Phase 13 Baseline -->
+  <text x="36" y="192" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">Phase 13 (+ sigma=8.0) [BASELINE]</text>
+  <rect x="260" y="180" width="380" height="14" rx="3" fill="#334155"/>
+  <rect x="260" y="180" width="348" height="14" rx="3" fill="#2563eb"/>
+  <text x="650" y="192" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="700" fill="#93c5fd">Img 0.9978 · PX 0.9160 · AP 0.1328 · 105.6ms</text>
+
+  <!-- Phase 15 Hybrid -->
+  <text x="36" y="226" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#94a3b8">Phase 15 Hybrid (not promoted)</text>
+  <rect x="260" y="214" width="380" height="14" rx="3" fill="#334155"/>
+  <rect x="260" y="214" width="278" height="14" rx="3" fill="#f59e0b"/>
+  <text x="650" y="226" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#fcd34d">PRO 0.7306 (+0.04) · AP 0.0935 · 258.0ms</text>
+
+  <!-- Phase 16 Aligned -->
+  <text x="36" y="260" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#94a3b8">Phase 16 Aligned (not promoted)</text>
+  <rect x="260" y="248" width="380" height="14" rx="3" fill="#334155"/>
+  <rect x="260" y="248" width="349" height="14" rx="3" fill="#a78bfa"/>
+  <text x="650" y="260" font-family="Segoe UI, system-ui, sans-serif" font-size="11" fill="#ddd6fe">PX 0.9194 (best) · PRO 0.7244 · 476.1ms</text>
+
+  <!-- Footer Note -->
+  <rect x="36" y="286" width="1028" height="50" rx="8" fill="#1e293b" stroke="#334155"/>
+  <text x="54" y="308" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#f8fafc">Why Phase 13 Remains Baseline:</text>
+  <text x="264" y="308" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#cbd5e1">PCB1 defects occupy only 0.2129% of image area (~500:1 imbalance). Phase 13 delivers the best overall</text>
+  <text x="54" y="325" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#cbd5e1">Pixel AP (0.1328), IoU (0.0279), Dice (0.0475), 0.0000 FPR, and 105.6 ms CPU latency at 420.8 MB RSS.</text>
+</svg>

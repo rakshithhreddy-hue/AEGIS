@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 480" width="1100" height="480">
+  <rect width="1100" height="480" rx="12" fill="#0f172a"/>
+  <text x="36" y="40" font-family="Segoe UI, system-ui, sans-serif" font-size="20" font-weight="800" fill="#f8fafc">AEGIS — Modular Monolith System Architecture</text>
+  <text x="36" y="60" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#94a3b8">Illustrative architecture diagram · Strictly confined to local workstation root (no cloud microservices)</text>
+
+  <!-- Layer 1: Frontend -->
+  <rect x="36" y="82" width="1028" height="74" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="56" y="106" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#38bdf8">FRONTEND — React 19 + TypeScript + Vite (7-Tab UI)</text>
+  <text x="56" y="128" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#e2e8f0">Inspect (Zoom, Compare, Region Highlight, Novelty Badge) · Batch · Datasets · Models · Benchmarks · History · System</text>
+
+  <!-- Arrow -->
+  <line x1="550" y1="156" x2="550" y2="178" stroke="#64748b" stroke-width="2"/>
+  <polygon points="544,174 556,174 550,182" fill="#64748b"/>
+
+  <!-- Layer 2: API -->
+  <rect x="36" y="182" width="1028" height="68" rx="10" fill="#1e293b" stroke="#818cf8" stroke-width="1.5"/>
+  <text x="56" y="206" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#a5b4fc">API &amp; SECURITY LAYER — FastAPI + Pydantic v2</text>
+  <text x="56" y="228" font-family="Segoe UI, system-ui, sans-serif" font-size="12" fill="#e2e8f0">REST Endpoints (/api/v1/*) · ensure_within_root() Path Confinement · sanitize_filename() · JSON / CSV / Evidence ZIP Exports</text>
+
+  <!-- Arrow -->
+  <line x1="550" y1="250" x2="550" y2="272" stroke="#64748b" stroke-width="2"/>
+  <polygon points="544,268 556,268 550,276" fill="#64748b"/>
+
+  <!-- Layer 3: Services & Engines -->
+  <rect x="36" y="276" width="500" height="106" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="56" y="300" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#34d399">ORCHESTRATION SERVICES</text>
+  <text x="56" y="322" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• inspection.py (quality, scoring, reliability, review)</text>
+  <text x="56" y="341" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• models.py (lifecycle, SHA-256 verify, lazy cache)</text>
+  <text x="56" y="360" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• batch.py (bounded sequential Semaphore(1) runner)</text>
+
+  <rect x="564" y="276" width="500" height="106" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="584" y="300" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#fbbf24">AI / CV ENGINES (CPU-Safe)</text>
+  <text x="584" y="322" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• ingestion.py · quality.py · preprocessing.py (letterbox &amp; Hann)</text>
+  <text x="584" y="341" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• features.py (Texture, MobileNetV3) · anomaly.py (PaDiM, PatchCore)</text>
+  <text x="584" y="360" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#e2e8f0">• spatial.py · evaluation.py · datasets.py · [Exp: structural, novelty]</text>
+
+  <!-- Arrow -->
+  <line x1="550" y1="382" x2="550" y2="404" stroke="#64748b" stroke-width="2"/>
+  <polygon points="544,400 556,400 550,408" fill="#64748b"/>
+
+  <!-- Layer 4: Storage -->
+  <rect x="36" y="408" width="1028" height="52" rx="10" fill="#1e293b" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="56" y="431" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">LOCAL PERSISTENCE — SQLite (WAL + Safe Migrations) &amp; Confined Filesystem</text>
+  <text x="56" y="449" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5" fill="#cbd5e1">data/db/aegis.db · data/models/*.pkl (SHA-256) · data/uploads/ · data/derived/ · data/reports/ · .cache/torch/</text>
+</svg>
