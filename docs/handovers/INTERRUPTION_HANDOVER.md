@@ -1,22 +1,21 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T19:08+05:30`
+**Last Updated**: `2026-12-26T19:12+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Starting Commit**: `f5b3c2d` (`f5b3c2d08ceeece4f103bcedceeda6f3165d9045`)
+**Branch**: `master` | **Starting Commit**: `10b216c` (`10b216c979a70c17356bb0a4434515fd2d53a949`)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git`
 **Working-Tree State**: `M frontend/tsconfig.tsbuildinfo`, untracked `AEGIS/` (preserved)
 
-## Completed This Milestone (Phase 28 — Full Prepared-Dataset & Model Weight Recovery)
-- **Root cause of Phase 27 subset restore**: `scripts/verify_asset_restore.py` used `*/manifest*.json` glob, backing up only 4 files.
-- **New full recovery utility**: `scripts/full_asset_recovery.py` (`ZIP_STORED`, streaming SHA-256, path-traversal guard, full image/mask decodability & manifest resolution check).
-- **Verified Full Recovery Drill (`reports/assets/phase28_full_recovery_report.json`)**:
-  - Archive: `.cache/backups/aegis_full_assets_p28.zip` (**`100,434,197` bytes**).
-  - SHA-256: `6138357752f0218792596a0fc4ca72164e35e7ce5721042bc49b8ebf9cf33d8f`.
-  - Staging dir: `.cache/restore_staging_p28`.
-  - **`expected_files`: `591`**, **`restored_files`: `591`**, `missing_files: []`, `unexpected_files: []`, `size_mismatches: []`, `checksum_mismatches: []`, `invalid_images: []`, `invalid_masks: []`, `unresolved_manifest_paths: []`, **`model_integrity_status: PASS`**, **`overall_parity_status: PASS`**.
-  - Covers every prepared dataset file (`visa_pcb1`, `visa_pcb2`, `visa_candle`, `synth_ds`), manifests, `data/models/`, and `mobilenet_v3_small-047dcff4.pth`.
-  - Separately retained source archives (`VisA_20220922.tar` ~2.5 GB and `visa_*_raw/`) remain intact on disk.
+## Completed This Milestone (Phase 29 — Product Operational Verification)
+- Added `backend/tests/test_phase29_recovery_and_ops.py`:
+  1. `test_full_recovery_drill_pass_and_path_traversal_guard`: verifies 5/5 synthetic asset parity and path-traversal rejection.
+  2. `test_restored_datasets_and_manifests_operational`: verifies real restored `visa_pcb1`, `visa_pcb2`, and `visa_candle` manifests in `.cache/restore_staging_p28` have zero train/val/test overlap.
+  3. `test_real_cpu_inference_smoke_on_restored_assets`: fits & runs real CPU inference with both `multiscale_texture_v1` and `mobilenet_v3_small_v1` on restored `visa_pcb2` (`16x16` finite anomaly maps).
+- **Verification**:
+  - `ruff check backend/tests/test_phase29_recovery_and_ops.py` -> **exit 0** (`All checks passed!`)
+  - `pytest backend/tests/test_phase29_recovery_and_ops.py -v` -> **exit 0** (`3 passed in 6.68s`)
+  - `pytest backend/tests/test_phase29_recovery_and_ops.py backend/tests/test_phase27_assets.py backend/tests/test_phase25.py backend/tests/test_phase24.py -v` -> **`11/12` passed** on first run (fixed `4 -> 5` expected count in new test, then `3/3` passed on rerun).
 
 ## Deferred / Blocked Gates
-- Live Playwright E2E on `Recommendations` tab (`NOT_VERIFIED` — free RAM `1.44 GB`, borderline for Edge + FastAPI + Vite).
+- Live Playwright E2E on `Recommendations` tab (`NOT_VERIFIED` — free RAM `1.20 GB`, below `1.5–2.0 GB` safety threshold).
 - `resnet18_v1` / `DEF-010` (`BLOCKED` — requires free RAM `> 2.0 GB`).
