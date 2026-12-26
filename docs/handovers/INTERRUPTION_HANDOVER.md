@@ -1,22 +1,20 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T19:29+05:30`
+**Last Updated**: `2026-12-26T19:36+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Starting Commit**: `43d6dc2` (`43d6dc22204510a9bc0d7487cffb7b4f885ae1a1`)
+**Branch**: `master` | **Starting Commit**: `b78780a` (`b78780a8c21de26742bf7c07f51aca3f0009b43b`)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git`
 **Working-Tree State**: `M frontend/tsconfig.tsbuildinfo`, untracked `AEGIS/` (preserved)
 
-## Completed This Milestone (Phase 31 — Live Edge Playwright E2E)
-- **Root Cause of Initial Exit Code 1**: `scripts/verify_phase31_e2e.py` navigated directly to FastAPI (`127.0.0.1:8011`), which does not mount `frontend/dist`.
-- **Fix**: Updated `scripts/verify_phase31_e2e.py` to launch FastAPI on `127.0.0.1:8000` (with isolated `AEGIS_ROOT` inside `.cache/phase31_e2e_root`) and Vite preview on `127.0.0.1:5173`.
-- **Live Edge E2E Result (`docs/evidence/phase31/phase31_e2e_report.json`)**:
-  - Browser: `msedge (headless, 1 worker)`
-  - Duration: `12s`, **exit 0**, **`status: PASS`**
-  - Visited all 8 tabs: `Inspect`, `Batch`, `Datasets`, `Models`, `Recommendations`, `Benchmarks`, `History`, `System`.
-  - Recommendations checks: `heading_visible: true`, `dataset_select_visible: true`, `policy_select_visible: true`, `run_button_visible: true`.
-  - Console errors: `[]` (`0`). HTTP >= 400 errors: `[]` (`0`).
-  - Screenshots captured: `docs/evidence/phase31/01_recommendations.png`, `02_inspect.png`, `03_system.png`.
-- **Measured Resources**: `FreeRAM_GB=1.64` / `TotalRAM_GB=7.83`; `FreeDisk_GB=187.02`.
+## Completed This Milestone (Phase 32 — End-to-End Functional Verification & Bug Fix)
+- **Real Production Bug Caught & Fixed**: `backend/src/aegis/services/recommendations.py` called `get_session_factory(settings.db_path)` instead of `get_session_factory()` inside the background worker thread, causing recommendation runs to stay permanently `queued` in production. Fixed to `get_session_factory()` and updated `backend/tests/test_phase25.py` to match the real signature.
+- **Functional Live Edge E2E (`scripts/verify_phase32_e2e.py` -> `docs/evidence/phase32/phase32_e2e_report.json`)**:
+  - Browser: `msedge (headless, 1 worker)`, isolated `AEGIS_ROOT` at `.cache/phase32_e2e_root`.
+  - **Result**: **`status: PASS`** (exit 0, `51s`, `console_errors: []`, `http_errors: []`).
+  - Verified checks: `all_8_tabs_navigable: true`, `dataset_listed: true`, `recommendation_completed: true`, `persisted_after_reload: true`, `approved_via_ui: true`, `db_parity_and_no_auto_activation: true`.
+  - SQLite DB postconditions: `recommendation_runs_count=1` (`completed`, `recommended`, `multiscale_texture_v1`, `approved`), `reference_models_count=1` (`synth_p32_multiscale_texture_v1_draft`, `status="draft"`, `is_active=0`).
+  - Screenshots: `docs/evidence/phase32/01_recommendations_completed.png`, `02_models_draft.png`.
+- **Measured Resources**: `FreeRAM_GB=1.61` / `TotalRAM_GB=7.83`; `FreeDisk_GB=187.02`.
 
 ## Remaining Deferred / Blocked Gates
 - `resnet18_v1` / `DEF-010` (`BLOCKED` — requires free RAM `> 2.0 GB`).

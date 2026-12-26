@@ -68,7 +68,7 @@ def _make_dataset(settings: Settings, name: str = "synth_ds") -> Path:
 
 def test_recommendation_lifecycle_persistence_and_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     s, factory = _make_settings(tmp_path)
-    monkeypatch.setattr("aegis.services.recommendations.get_session_factory", lambda _p: factory)
+    monkeypatch.setattr("aegis.services.recommendations.get_session_factory", lambda: factory)
     _make_dataset(s, "synth_ds")
     db = factory()
 

@@ -133,7 +133,7 @@ def create_recommendation_run(
 
 def execute_recommendation_run(run_id: str, settings: Settings) -> None:
     """Execute a queued recommendation run sequentially in a background thread."""
-    factory = get_session_factory(settings.db_path)
+    factory = get_session_factory()
     with _RECOMMENDATION_SEMAPHORE:
         db = factory()
         try:

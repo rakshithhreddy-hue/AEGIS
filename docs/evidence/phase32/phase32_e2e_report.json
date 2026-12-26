@@ -1,0 +1,41 @@
+{
+  "backend_url": "http://127.0.0.1:8000",
+  "frontend_url": "http://127.0.0.1:5173",
+  "isolated_root": "F:\\ENGINEERING PROJECTS\\AEGIS\\.cache\\phase32_e2e_root",
+  "browser": "msedge (headless, 1 worker)",
+  "checks": {
+    "all_8_tabs_navigable": true,
+    "dataset_listed": true,
+    "recommendation_completed": true,
+    "persisted_after_reload": true,
+    "approved_via_ui": true,
+    "db_parity_and_no_auto_activation": true
+  },
+  "db_check": {
+    "recommendation_runs_count": 1,
+    "recommendation_runs": [
+      [
+        "7d80a4c9c08444978c9cf73cd1199799",
+        "synth_p32",
+        "completed",
+        "recommended",
+        "multiscale_texture_v1",
+        "approved",
+        "69dbad3da73f42c6a62dd6f2b38451ce"
+      ]
+    ],
+    "reference_models_count": 1,
+    "reference_models": [
+      [
+        "69dbad3da73f42c6a62dd6f2b38451ce",
+        "synth_p32_multiscale_texture_v1_draft",
+        "draft",
+        0
+      ]
+    ],
+    "no_auto_activation": true
+  },
+  "console_errors": [],
+  "http_errors": [],
+  "status": "PASS"
+}
