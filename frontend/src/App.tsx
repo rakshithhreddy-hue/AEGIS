@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { BatchTab } from "./BatchTab";
 import { BenchmarksTab } from "./BenchmarksTab";
+import { RecommendationsTab } from "./RecommendationsTab";
 import { DatasetsTab } from "./DatasetsTab";
 import type {
   BatchJobItem,
@@ -13,7 +14,7 @@ import type {
   ModelItem,
 } from "./types";
 
-type Tab = "inspect" | "batch" | "datasets" | "models" | "benchmarks" | "history" | "system";
+type Tab = "inspect" | "batch" | "datasets" | "models" | "recommendations" | "benchmarks" | "history" | "system";
 type ArtifactView = "overlay" | "heatmap" | "mask" | "original";
 
 export default function App() {
@@ -318,6 +319,7 @@ export default function App() {
     { id: "batch", label: "Batch" },
     { id: "datasets", label: "Datasets" },
     { id: "models", label: "Models" },
+    { id: "recommendations", label: "Recommendations" },
     { id: "benchmarks", label: "Benchmarks" },
     { id: "history", label: "History" },
     { id: "system", label: "System" },
@@ -814,6 +816,14 @@ export default function App() {
         )}
 
         {tab === "datasets" && <DatasetsTab datasets={datasets} onRefresh={refreshAll} />}
+        {tab === "recommendations" && (
+          <RecommendationsTab
+            apiBase="/api/v1"
+            datasets={datasets}
+            extractors={extractors}
+            onRefreshModels={refreshAll}
+          />
+        )}
 
         {tab === "benchmarks" && (
           <BenchmarksTab

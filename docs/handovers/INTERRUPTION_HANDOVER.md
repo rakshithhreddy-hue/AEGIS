@@ -1,17 +1,19 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T15:36+05:30`
+**Last Updated**: `2026-12-26T17:22+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **HEAD**: `efa820e` (ahead 5 of `origin/master`, **NOT pushed** to GitHub)
-**Last Verified Engineering Commit**: `821a268` (`verify_all.ps1` EXIT 0, `47 passed`)
+**Branch**: `master` | **HEAD**: `b862454` (ahead 6 of `origin/master`, **NOT pushed** to GitHub)
+**Last Verified Engineering Commit**: `b862454` (`verify_all.ps1` EXIT 0, `52 passed`)
 
-- **Completed This Session (Phase 24)**:
-  - Added `resolve_ground_truth_mask()` in `backend/src/aegis/engines/datasets.py` and category-aware `safe_extract_visa_category()` in `scripts/prepare_visa_pcb1.py`.
-  - Implemented `backend/src/aegis/engines/model_selection.py` and `scripts/select_extractor.py` CLI.
-  - Added `backend/tests/test_phase24.py` (`5 passed`).
-  - Executed validation-only `select_extractor.py` on `visa_pcb1` (recommended `mobilenet_v3_small_v1`, AUROC `0.8600`) and `visa_pcb2` (recommended `multiscale_texture_v1`, AUROC `0.8925`).
-  - Documented in `docs/research/PHASE_24_ADAPTIVE_FEATURE_SELECTION.md`.
+- **Completed This Session (Phase 25)**:
+  - Added stratified out-of-fold threshold evaluation in `backend/src/aegis/engines/model_selection.py`.
+  - Added `RecommendationRun` ORM model in `backend/src/aegis/db/models.py`.
+  - Implemented `backend/src/aegis/services/recommendations.py` (background execution, cancellation, duplicate-submission prevention, restart recovery, staleness detection, approval -> draft model creation without auto-activation).
+  - Added 7 FastAPI endpoints under `/api/v1/recommendations` in `backend/src/aegis/api/routes.py`.
+  - Built `frontend/src/RecommendationsTab.tsx` and wired it into `frontend/src/App.tsx` (preserving all 7 existing tabs).
+  - Added `backend/tests/test_phase25.py` (`3 passed`).
+  - `.\scripts\verify_all.ps1` -> **EXIT 0** (Ruff PASS, Pytest `55 passed, 1 warning`, Frontend build `1.46s`).
 - **Current Hardware / Blockers**:
-  - Free RAM: `~1.12 GB` / `7.83 GB` total -> `resnet18_v1` (`DEF-010`) remains deferred.
+  - Free RAM: `1.17 GB` / `7.83 GB` total -> `resnet18_v1` (`DEF-010`) remains deferred.
 - **Exact Next Command**:
-  - `.\scripts\verify_all.ps1` and local commit of Phase 24 implementation, tests, reports, and docs.
+  - Commit Phase 25 changes locally.

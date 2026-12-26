@@ -228,10 +228,33 @@ def _evaluate_candidate(
 
     cal = select_validation_threshold(val_labels, scores, method=policy.calibration_method)
     thr = float(cal["threshold"])
-    tp = sum(1 for s, y in zip(scores, val_labels) if y == 1 and s >= thr)
-    fp = sum(1 for s, y in zip(scores, val_labels) if y == 0 and s >= thr)
-    fn = sum(1 for s, y in zip(scores, val_labels) if y == 1 and s < thr)
-    tn = sum(1 for s, y in zip(scores, val_labels) if y == 0 and s < thr)
+    # Stratified out-of-fold threshold evaluation when enough samples exist per class
+    n_pos = sum(val_labels)
+    n_neg = len(val_labels) - n_pos
+    if n_pos >= 3 and n_neg >= 3:
+        from sklearn.model_selection import StratifiedKFold
+
+        n_splits = min(5, n_pos, n_neg)
+        skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+        oof_preds = [0] * len(val_labels)
+        y_arr = np.array(val_labels)
+        s_arr = np.array(scores)
+        for tr_idx, te_idx in skf.split(s_arr, y_arr):
+            fold_cal = select_validation_threshold(
+                y_arr[tr_idx].tolist(), s_arr[tr_idx].tolist(), method=policy.calibration_method
+            )
+            f_thr = float(fold_cal["threshold"])
+            for idx in te_idx:
+                oof_preds[int(idx)] = 1 if scores[int(idx)] >= f_thr else 0
+        tp = sum(1 for p, y in zip(oof_preds, val_labels) if y == 1 and p == 1)
+        fp = sum(1 for p, y in zip(oof_preds, val_labels) if y == 0 and p == 1)
+        fn = sum(1 for p, y in zip(oof_preds, val_labels) if y == 1 and p == 0)
+        tn = sum(1 for p, y in zip(oof_preds, val_labels) if y == 0 and p == 0)
+    else:
+        tp = sum(1 for s, y in zip(scores, val_labels) if y == 1 and s >= thr)
+        fp = sum(1 for s, y in zip(scores, val_labels) if y == 0 and s >= thr)
+        fn = sum(1 for s, y in zip(scores, val_labels) if y == 1 and s < thr)
+        tn = sum(1 for s, y in zip(scores, val_labels) if y == 0 and s < thr)
 
     prec = tp / max(1, tp + fp)
     rec = tp / max(1, tp + fn)

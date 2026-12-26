@@ -1028,3 +1028,160 @@ def apply_benchmark_threshold_to_model(
     db.commit()
     db.refresh(model_rec)
     return _serialize_model(model_rec)
+
+
+# --- Adaptive Feature-Extractor Recommendation Endpoints ---
+
+
+from fastapi import Response
+from pydantic import BaseModel
+
+
+class RecommendationCreateIn(BaseModel):
+    dataset_id: str
+    policy: str = "balanced"
+    candidates: list[str] | None = None
+    seed: int = 42
+    image_size: int = 512
+    grid_size: int = 32
+    max_memory_patches: int = 4096
+
+
+class RecommendationReviewIn(BaseModel):
+    notes: str = ""
+
+
+@router.post("/recommendations", status_code=status.HTTP_202_ACCEPTED)
+def create_recommendation(
+    payload: RecommendationCreateIn,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from aegis.services.recommendations import (
+        create_recommendation_run,
+        serialize_recommendation_run,
+        start_recommendation_background,
+    )
+
+    settings = get_settings()
+    try:
+        rec = create_recommendation_run(
+            db,
+            settings,
+            dataset_id=payload.dataset_id,
+            policy=payload.policy,
+            candidates=payload.candidates,
+            seed=payload.seed,
+            image_size=payload.image_size,
+            grid_size=payload.grid_size,
+            max_memory_patches=payload.max_memory_patches,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    start_recommendation_background(rec.id, settings)
+    return serialize_recommendation_run(rec, settings)
+
+
+@router.get("/recommendations")
+def list_recommendations(
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    from aegis.db.models import RecommendationRun
+    from aegis.services.recommendations import serialize_recommendation_run
+
+    settings = get_settings()
+    rows = db.query(RecommendationRun).order_by(RecommendationRun.created_at.desc()).limit(limit).all()
+    return [serialize_recommendation_run(r, settings) for r in rows]
+
+
+@router.get("/recommendations/{run_id}")
+def get_recommendation(run_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from aegis.db.models import RecommendationRun
+    from aegis.services.recommendations import serialize_recommendation_run
+
+    settings = get_settings()
+    rec = db.query(RecommendationRun).filter(RecommendationRun.id == run_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Recommendation run not found.")
+    return serialize_recommendation_run(rec, settings)
+
+
+@router.post("/recommendations/{run_id}/cancel")
+def cancel_recommendation(run_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    from aegis.services.recommendations import (
+        cancel_recommendation_run,
+        serialize_recommendation_run,
+    )
+
+    settings = get_settings()
+    try:
+        rec = cancel_recommendation_run(db, run_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return serialize_recommendation_run(rec, settings)
+
+
+@router.post("/recommendations/{run_id}/approve")
+def approve_recommendation(
+    run_id: str,
+    payload: RecommendationReviewIn | None = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from aegis.services.recommendations import (
+        approve_recommendation_run,
+        serialize_recommendation_run,
+    )
+
+    settings = get_settings()
+    try:
+        rec = approve_recommendation_run(db, settings, run_id, notes=(payload.notes if payload else ""))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return serialize_recommendation_run(rec, settings)
+
+
+@router.post("/recommendations/{run_id}/reject")
+def reject_recommendation(
+    run_id: str,
+    payload: RecommendationReviewIn | None = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from aegis.services.recommendations import (
+        reject_recommendation_run,
+        serialize_recommendation_run,
+    )
+
+    settings = get_settings()
+    try:
+        rec = reject_recommendation_run(db, run_id, notes=(payload.notes if payload else ""))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return serialize_recommendation_run(rec, settings)
+
+
+@router.get("/recommendations/{run_id}/export")
+def export_recommendation(run_id: str, db: Session = Depends(get_db)) -> Response:
+    from aegis.db.models import RecommendationRun
+    from aegis.services.recommendations import serialize_recommendation_run
+
+    settings = get_settings()
+    rec = db.query(RecommendationRun).filter(RecommendationRun.id == run_id).first()
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Recommendation run not found.")
+    data = serialize_recommendation_run(rec, settings)
+    return Response(
+        content=json.dumps(data, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="aegis_recommendation_{run_id}.json"'},
+    )

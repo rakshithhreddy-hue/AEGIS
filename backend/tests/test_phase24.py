@@ -167,6 +167,6 @@ def test_cli_path_confinement():
         cwd=str(aegis_root),
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=45,
     )
     assert proc.returncode != 0

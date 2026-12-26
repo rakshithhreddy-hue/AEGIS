@@ -207,3 +207,38 @@ class BatchItemRecord(Base):
     anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     error_message: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class RecommendationRun(Base):
+    """Persistent adaptive feature-extractor recommendation run."""
+
+    __tablename__ = "recommendation_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    dataset_id: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
+    dataset_fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    policy: Mapped[str] = mapped_column(String(64), default="balanced")
+    candidates_json: Mapped[str] = mapped_column(Text, default="[]")
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    config_fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    status: Mapped[str] = mapped_column(
+        String(32), default="queued"
+    )  # queued | running | completed | failed | cancelled | interrupted
+    current_candidate: Mapped[str] = mapped_column(String(64), default="")
+    completed_candidates: Mapped[int] = mapped_column(Integer, default=0)
+    total_candidates: Mapped[int] = mapped_column(Integer, default=0)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    recommendation_status: Mapped[str] = mapped_column(String(64), default="")
+    recommended_extractor: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    review_state: Mapped[str] = mapped_column(
+        String(32), default="pending"
+    )  # pending | approved | rejected
+    review_notes: Mapped[str] = mapped_column(Text, default="")
+    draft_model_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
