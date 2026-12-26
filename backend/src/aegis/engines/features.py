@@ -28,6 +28,7 @@ import gc
 import importlib.util
 import logging
 import os
+import sys
 import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -339,11 +340,11 @@ def list_extractors() -> list[dict[str, Any]]:
     device = get_settings().device
     if device == "auto":
         device = "cpu"
-        if neural_ok:
+        # Avoid importing torch/torchvision on cold metadata probes (DEF-017).
+        loaded_torch = sys.modules.get("torch")
+        if neural_ok and loaded_torch is not None:
             try:
-                import torch
-
-                if torch.cuda.is_available():
+                if loaded_torch.cuda.is_available():
                     device = "cuda"
             except Exception:  # noqa: BLE001
                 device = "cpu"

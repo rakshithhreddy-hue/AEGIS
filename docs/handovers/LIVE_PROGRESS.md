@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-21T20:29+05:30`
-- **Current Phase**: Phase 19 — Live Playwright E2E (Novelty UI States) & Release-Readiness Audit Complete
+- **Last Checkpoint**: `2026-12-26T14:24+05:30`
+- **Current Phase**: Phase 20 — API Cold-Start Optimisation (`DEF-017` Fixed) Complete
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -53,6 +53,11 @@
   - Verified all 4 Phase 18 novelty badge UI states (`unavailable`, `normal_range`, `warning` + `MODEL DISAGREEMENT`, `error`) and visually inspected `03_novelty_warning.png` and `04_novelty_error.png`.
   - Audited API endpoint latency and `.gitignore` / ops scripts (`docs/research/PHASE_19_E2E_AND_RELEASE_AUDIT.md`); logged `DEF-017` (Low: cold-start `12.9s` on `GET /api/v1/models/extractors` due to lazy `torch`/`torchvision` import).
 
+- **Phase 20 (verified; Phase 13 remains production baseline)**:
+  - Fixed **`DEF-017`** in `backend/src/aegis/engines/features.py`: `list_extractors()` no longer imports `torch`/`torchvision` on cold metadata probes (checks `sys.modules.get("torch")` only when already loaded).
+  - Cold-start `list_extractors()` latency dropped **`12,915 ms → 110.39 ms` (117× faster)** with `torch=false`, `torchvision=false`, `mobilenet_cached=true`.
+  - Added `backend/tests/test_phase20.py`; `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`46 passed, 1 warning`** (`88.53s`), Frontend build **`1.08s`**.
+
 ## Next Recommended Tasks
-1. Fix `DEF-017` by probing cached model weights without importing `torch` on `GET /api/v1/models/extractors` (for instant cold UI hydration).
-2. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
+1. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
+2. Explore additional real VisA categories beyond PCB1 or further UI polish as requested.
