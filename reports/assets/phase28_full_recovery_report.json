@@ -1,0 +1,19 @@
+{
+  "generated_at_utc": "2026-12-26T13:37:39.342630+00:00",
+  "archive_path": "F:\\ENGINEERING PROJECTS\\AEGIS\\.cache\\backups\\aegis_full_assets_p28.zip",
+  "archive_size_bytes": 100434197,
+  "archive_sha256": "6138357752f0218792596a0fc4ca72164e35e7ce5721042bc49b8ebf9cf33d8f",
+  "staging_dir": "F:\\ENGINEERING PROJECTS\\AEGIS\\.cache\\restore_staging_p28",
+  "source_total_bytes": 100335107,
+  "expected_files": 591,
+  "restored_files": 591,
+  "missing_files": [],
+  "unexpected_files": [],
+  "size_mismatches": [],
+  "checksum_mismatches": [],
+  "invalid_images": [],
+  "invalid_masks": [],
+  "unresolved_manifest_paths": [],
+  "model_integrity_status": "PASS",
+  "overall_parity_status": "PASS"
+}

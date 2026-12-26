@@ -1,21 +1,21 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T19:03+05:30`
+**Last Updated**: `2026-12-26T19:08+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Starting Commit**: `a20c890` (`a20c89037040e5a3f303530edd2ef074cd569604`)
+**Branch**: `master` | **Starting Commit**: `f5b3c2d` (`f5b3c2d08ceeece4f103bcedceeda6f3165d9045`)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git`
 **Working-Tree State**: `M frontend/tsconfig.tsbuildinfo`, untracked `AEGIS/` (preserved)
 
-## Completed This Milestone (Phase 27 — Asset Recoverability & Recommendations Verification)
-1. **Recursive Asset Inventory (`scripts/verify_asset_restore.py` -> `reports/assets/phase27_asset_summary.json`)**:
-   - **`4,206` files**, **`2,731,360,954` bytes (~2.73 GB)** reconciled (`datasets`: `4,205` files / `2,721,054,403` bytes; `weights`: `1` file / `10,306,551` bytes).
-2. **Asset Backup & SHA-256 Restore Parity Drill (`reports/assets/phase27_asset_restore_drill.json`)**:
-   - Archive: `.cache/backups/aegis_assets_p27_verified.zip` (`9,512,383` bytes), SHA-256 `63d43a7aedb34ef574b2aa4177c42ad527b5aeb3c197d8d4686b8107dd3ad9e7`.
-   - Restored to `.cache/restore_staging_p27_assets`: `4` files (3 dataset manifests + `mobilenet_v3_small-047dcff4.pth`), **`parity_ok: true`**, **`mismatches: []`**.
-3. **Verification**:
-   - `ruff check scripts/verify_asset_restore.py backend/tests/test_phase27_assets.py` (**exit 0**).
-   - `pytest backend/tests/test_phase27_assets.py backend/tests/test_phase25.py -v` (**4 passed, 1 warning, exit 0** in `4.48s`).
-   - `cd frontend && npm run build` (**exit 0**, built in `1.12s`).
+## Completed This Milestone (Phase 28 — Full Prepared-Dataset & Model Weight Recovery)
+- **Root cause of Phase 27 subset restore**: `scripts/verify_asset_restore.py` used `*/manifest*.json` glob, backing up only 4 files.
+- **New full recovery utility**: `scripts/full_asset_recovery.py` (`ZIP_STORED`, streaming SHA-256, path-traversal guard, full image/mask decodability & manifest resolution check).
+- **Verified Full Recovery Drill (`reports/assets/phase28_full_recovery_report.json`)**:
+  - Archive: `.cache/backups/aegis_full_assets_p28.zip` (**`100,434,197` bytes**).
+  - SHA-256: `6138357752f0218792596a0fc4ca72164e35e7ce5721042bc49b8ebf9cf33d8f`.
+  - Staging dir: `.cache/restore_staging_p28`.
+  - **`expected_files`: `591`**, **`restored_files`: `591`**, `missing_files: []`, `unexpected_files: []`, `size_mismatches: []`, `checksum_mismatches: []`, `invalid_images: []`, `invalid_masks: []`, `unresolved_manifest_paths: []`, **`model_integrity_status: PASS`**, **`overall_parity_status: PASS`**.
+  - Covers every prepared dataset file (`visa_pcb1`, `visa_pcb2`, `visa_candle`, `synth_ds`), manifests, `data/models/`, and `mobilenet_v3_small-047dcff4.pth`.
+  - Separately retained source archives (`VisA_20220922.tar` ~2.5 GB and `visa_*_raw/`) remain intact on disk.
 
 ## Deferred / Blocked Gates
 - Live Playwright E2E on `Recommendations` tab (`NOT_VERIFIED` — free RAM `1.44 GB`, borderline for Edge + FastAPI + Vite).
