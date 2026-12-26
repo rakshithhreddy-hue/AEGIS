@@ -121,3 +121,42 @@ def save_manifest(manifest: DatasetManifest, out_path: Path, aegis_root: Path | 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(manifest.to_dict(), indent=2), encoding="utf-8")
     return target
+
+
+def resolve_ground_truth_mask(
+    ds_dir: Path,
+    split_name: str,
+    img_path: Path,
+    expected_hw: tuple[int, int] | None = None,
+) -> tuple[Any | None, str]:
+    """Resolve and validate a ground-truth binary mask for an anomaly image.
+
+    Supports ``<stem>.png``, ``<stem>_mask.png``, and ``<stem>_gt.png``.
+    Rejects ambiguous multi-match cases, undecodable masks, and dimension mismatches.
+    Returns ``(binary_uint8_mask_or_None, status)`` where status is one of:
+    ``"matched"``, ``"missing"``, ``"rejected_ambiguous"``, ``"rejected_corrupt"``,
+    or ``"rejected_dimension_mismatch"``.
+    """
+    import cv2
+    import numpy as np
+
+    gt_dir = ds_dir / "ground_truth" / split_name
+    candidates = [
+        gt_dir / f"{img_path.stem}.png",
+        gt_dir / f"{img_path.stem}_mask.png",
+        gt_dir / f"{img_path.stem}_gt.png",
+    ]
+    found = [p for p in candidates if p.is_file()]
+    if not found:
+        return None, "missing"
+    if len(found) > 1:
+        return None, "rejected_ambiguous"
+
+    mask = cv2.imread(str(found[0]), cv2.IMREAD_GRAYSCALE)
+    if mask is None:
+        return None, "rejected_corrupt"
+    if expected_hw is not None and mask.shape[:2] != expected_hw:
+        return None, "rejected_dimension_mismatch"
+
+    bin_mask = np.where(mask > 0, 255, 0).astype(np.uint8)
+    return bin_mask, "matched"

@@ -1,16 +1,17 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T15:25+05:30`
+**Last Updated**: `2026-12-26T15:36+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **HEAD**: `821a268` (ahead 4 of `origin/master`, **NOT pushed** to GitHub)
-**Last Verified Engineering Commit**: `821a268` (Phase 23 VisA `pcb2` accuracy investigation, `verify_all.ps1` EXIT 0, `47 passed`)
+**Branch**: `master` | **HEAD**: `efa820e` (ahead 5 of `origin/master`, **NOT pushed** to GitHub)
+**Last Verified Engineering Commit**: `821a268` (`verify_all.ps1` EXIT 0, `47 passed`)
 
 - **Completed This Session (Phase 24)**:
-  - Extracted `visa_candle` (`train=40`, `val=20+20`, `test=30+30`, `0` duplicates, `0` leakage) from `VisA_20220922.tar`.
-  - Benchmarked `multiscale_texture_v1` + `patchcore_lite` (`512px`, `grid32`, `bank4096`, `youden`, `sigma=8.0`) on `visa_candle` (`reports/benchmarks/phase24_visa_candle_texture_youden.json`):
-    - `val`: AUROC `0.6475`, AP `0.6346`, F1 `0.6977`, Recall `0.7500`, FPR `0.4000`, Pixel AUROC `0.8982`, AU-PRO `0.6671`.
-    - `test`: AUROC `0.5989`, AP `0.6194`, F1 `0.6250`, Recall `0.6667`, FPR `0.4667`, Pixel AUROC `0.8750`, AU-PRO `0.6705`, RSS `141.4 MB`.
+  - Added `resolve_ground_truth_mask()` in `backend/src/aegis/engines/datasets.py` and category-aware `safe_extract_visa_category()` in `scripts/prepare_visa_pcb1.py`.
+  - Implemented `backend/src/aegis/engines/model_selection.py` and `scripts/select_extractor.py` CLI.
+  - Added `backend/tests/test_phase24.py` (`5 passed`).
+  - Executed validation-only `select_extractor.py` on `visa_pcb1` (recommended `mobilenet_v3_small_v1`, AUROC `0.8600`) and `visa_pcb2` (recommended `multiscale_texture_v1`, AUROC `0.8925`).
+  - Documented in `docs/research/PHASE_24_ADAPTIVE_FEATURE_SELECTION.md`.
 - **Current Hardware / Blockers**:
-  - Free RAM: `~1.0 - 1.38 GB` / `7.83 GB` total -> `resnet18_v1` (`DEF-010`) remains deferred.
+  - Free RAM: `~1.12 GB` / `7.83 GB` total -> `resnet18_v1` (`DEF-010`) remains deferred.
 - **Exact Next Command**:
-  - Verify `resnet18_v1` (`DEF-010`) when free RAM > `2.0 GB`.
+  - `.\scripts\verify_all.ps1` and local commit of Phase 24 implementation, tests, reports, and docs.

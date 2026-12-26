@@ -45,8 +45,16 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def safe_extract_pcb1(archive_path: Path, raw_dir: Path, aegis_root: Path) -> dict[str, Any]:
-    """Extract only LICENSE-DATASET, split_csv/1cls.csv, and pcb1/* safely."""
+def safe_extract_visa_category(
+    archive_path: Path,
+    raw_dir: Path,
+    aegis_root: Path,
+    category: str = "pcb1",
+) -> dict[str, Any]:
+    """Extract only LICENSE-DATASET, split_csv/1cls.csv, and <category>/* safely."""
+    cat = category.strip()
+    if not cat or "/" in cat or "\\" in cat or ".." in cat:
+        raise ValueError(f"Invalid VisA category: {category!r}")
     safe_archive = ensure_within_root(archive_path, root=aegis_root)
     safe_raw = ensure_within_root(raw_dir, root=aegis_root)
     safe_raw.mkdir(parents=True, exist_ok=True)
@@ -61,8 +69,8 @@ def safe_extract_pcb1(archive_path: Path, raw_dir: Path, aegis_root: Path) -> di
             if not (
                 norm == "LICENSE-DATASET"
                 or norm == "split_csv/1cls.csv"
-                or norm == "pcb1"
-                or norm.startswith("pcb1/")
+                or norm == cat
+                or norm.startswith(f"{cat}/")
             ):
                 continue
             parts = Path(norm).parts
@@ -92,11 +100,17 @@ def safe_extract_pcb1(archive_path: Path, raw_dir: Path, aegis_root: Path) -> di
             total_bytes += member.size
 
     return {
+        "category": cat,
         "raw_dir": str(safe_raw),
         "extracted_files": extracted,
         "skipped_existing_files": skipped_existing,
         "total_bytes": total_bytes,
     }
+
+
+def safe_extract_pcb1(archive_path: Path, raw_dir: Path, aegis_root: Path) -> dict[str, Any]:
+    """Backwards-compatible wrapper for PCB1 extraction."""
+    return safe_extract_visa_category(archive_path, raw_dir, aegis_root, category="pcb1")
 
 
 def build_visa_pcb1_subset(
