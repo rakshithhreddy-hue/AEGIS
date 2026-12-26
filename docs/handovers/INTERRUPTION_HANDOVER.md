@@ -1,18 +1,18 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T14:52+05:30`
+**Last Updated**: `2026-12-26T15:08+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **HEAD**: `78f0c5f` (ahead 2 of `origin/master`, **NOT pushed** to GitHub)
-**Last Verified Engineering Commit**: `78f0c5f` (Phase 21 `calibrate_novelty_record()` + `test_phase21.py`, `verify_all.ps1` EXIT 0, `47 passed`)
+**Branch**: `master` | **HEAD**: `b66b852` (ahead 3 of `origin/master`, **NOT pushed** to GitHub)
+**Last Verified Engineering Commit**: `b66b852` (Phase 22 VisA `pcb2` benchmarks, `verify_all.ps1` EXIT 0, `47 passed`)
 
-- **Completed This Session**:
-  - `.\scripts\doctor.ps1` -> **PASS** (exit 0).
-  - Extracted `visa_pcb2` (`train=40`, `val=20+20`, `test=30+30`) from `data/datasets/VisA_20220922.tar` into `data/datasets/visa_pcb2`.
-  - Ran Phase 22 generalisation benchmark (`mobilenet_v3_small_v1` + `patchcore_lite`, 512px/grid32/bank4096, `recall_at_min`, `sigma=8.0`) -> `reports/benchmarks/phase22_visa_pcb2_baseline.json` & `.csv`:
-    - `val`: AUROC `0.6550`, AP `0.7241`, P `0.5588`, R `0.9500`, F1 `0.7037`, FPR `0.7500`, FNR `0.0500`, latency `90.67 ms`.
-    - `test`: AUROC `0.6178`, AP `0.6823`, P `0.5306`, R `0.8667`, F1 `0.6582`, FPR `0.7667`, FNR `0.1333`, latency `91.57 ms`, RSS `417.2 MB`.
-  - `.\scripts\verify_all.ps1` -> **PASS** (exit 0; Ruff PASS, Pytest `47 passed, 1 warning in 23.68s`, Frontend build `854ms`).
+- **Completed This Session (Phase 23)**:
+  - Audited `visa_pcb2` dataset: fixed `ground_truth/{val,test}/*_mask.png` -> `<stem>.png` naming so pixel localisation metrics evaluate (`20` val masks, `30` test masks).
+  - Ran validation-only aggregation diagnostics (`max` vs `top3`/`top5`/`top10`/`p99`) on `mobilenet_v3_small_v1` (`reports/benchmarks/phase23_pcb2_val_diagnostics.json`).
+  - Evaluated `multiscale_texture_v1` + `patchcore_lite` (`512px`, `grid32`, `bank4096`, `youden`, `sigma=8.0`) on `visa_pcb2` (`reports/benchmarks/phase23_visa_pcb2_texture_youden.json`):
+    - `val`: AUROC `0.8950`, AP `0.9152`, F1 `0.8718`, P `0.8947`, R `0.8500`, FPR `0.1000`, Pixel AUROC `0.9445`, Pixel AP `0.2202`, AU-PRO `0.7925`, IoU `0.1353`, Dice `0.2212`.
+    - `test`: AUROC `0.9367`, AP `0.9390`, F1 `0.8235`, P `0.7368`, R `0.9333`, FPR `0.3333`, Pixel AUROC `0.9224`, Pixel AP `0.3147`, AU-PRO `0.7749`, IoU `0.1836`, Dice `0.2834`, RSS `137.6 MB`.
+  - Documented findings in `docs/research/PHASE_23_PCB2_ACCURACY_INVESTIGATION.md` and registered `DEF-018` in `docs/quality/DEFECT_REGISTER.md`.
 - **Current Hardware / Blockers**:
-  - Free RAM: `1.33 - 1.38 GB` / `7.83 GB` total -> `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) remains blocked until free RAM > `2.0 GB`.
-- **Next Recommended Action**:
-  - Investigate `visa_pcb2` accuracy gap (e.g., `multiscale_texture_v1` vs `mobilenet_v3_small_v1`, or `youden` vs `recall_at_min`), or verify `resnet18_v1` when free RAM > `2.0 GB`.
+  - Free RAM: `~1.0 - 1.38 GB` / `7.83 GB` total -> `resnet18_v1` (`DEF-010`) remains deferred.
+- **Exact Next Command**:
+  - `.\scripts\verify_all.ps1` and local commit of Phase 23 reports & docs.
