@@ -35,15 +35,8 @@ def _make_img(path: Path, seed: int, defect: bool = False) -> None:
     cv2.imwrite(str(path), img)
 
 
-def _make_settings(tmp_path: Path) -> Settings:
-    data_dir = tmp_path / "data"
-    s = Settings(
-        data_dir=data_dir,
-        db_path=data_dir / "db" / "test_aegis.db",
-        models_dir=data_dir / "models",
-        uploads_dir=data_dir / "uploads",
-        reports_dir=data_dir / "reports",
-    )
+def _make_settings(tmp_path: Path):
+    s = Settings(root=tmp_path)
     s.db_path.parent.mkdir(parents=True, exist_ok=True)
     eng = create_engine(f"sqlite:///{s.db_path}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(bind=eng)
@@ -153,7 +146,7 @@ def test_recommendation_api_endpoints(tmp_path: Path, monkeypatch: pytest.Monkey
     s, factory = _make_settings(tmp_path)
     _make_dataset(s, "synth_ds")
     monkeypatch.setattr("aegis.api.routes.get_settings", lambda: s)
-    monkeypatch.setattr("aegis.api.routes.get_db", lambda: (yield from [factory()]))
+    monkeypatch.setattr("aegis.core.config.get_settings", lambda: s)
     monkeypatch.setattr("aegis.services.recommendations.start_recommendation_background", lambda *_a, **_kw: None, raising=False)
 
     app = create_app()
@@ -168,10 +161,10 @@ def test_recommendation_api_endpoints(tmp_path: Path, monkeypatch: pytest.Monkey
     app.dependency_overrides[get_db] = _override_db
     client = TestClient(app)
 
-    # List recommendations
+    # List recommendations (isolated DB must be empty)
     r = client.get("/api/v1/recommendations")
     assert r.status_code == 200
-    assert isinstance(r.json(), list)
+    assert r.json() == []
 
     # 404 on missing dataset
     r_miss = client.post("/api/v1/recommendations", json={"dataset_id": "missing_ds"})
