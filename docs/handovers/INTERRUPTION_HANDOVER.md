@@ -1,21 +1,22 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-26T18:56+05:30`
+**Last Updated**: `2026-12-26T19:03+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Starting Commit**: `1647ea2` (`1647ea2663bde79a7e39397276b4a93ac9c23792`)
+**Branch**: `master` | **Starting Commit**: `a20c890` (`a20c89037040e5a3f303530edd2ef074cd569604`)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git`
 **Working-Tree State**: `M frontend/tsconfig.tsbuildinfo`, untracked `AEGIS/` (preserved)
 
-## Completed This Sprint
-1. **DEF-016 (Structural Otsu vs Adaptive Gaussian)**: Validation-only experiment on `visa_pcb1` (`train=20`, `val=20+20`):
-   - `global_otsu`: FP `20/20` (FPR `1.00`), TP `20/20` (TPR `1.00`).
-   - `adaptive_gaussian_b51_c5`: FP `13/20` (FPR `0.65`), TP `16/20` (TPR `0.80`).
-   - Conclusion: Both unsuitable for production PCB1; `AEGIS-REQ-14` stays `EXPERIMENTAL` (documented in `docs/quality/DEFECT_REGISTER.md`).
-2. **DEF-012 (Starlette deprecation warning)**: Confirmed upstream (`fastapi 0.168.3` + `starlette 1.11.1` + `httpx 0.29.0` inside `fastapi/testclient.py`); left unmasked and non-blocking.
-3. **Asset Inventory (`scripts/inventory_assets.py`)**: Generated SHA-256 inventory `reports/assets/phase26_asset_inventory.json` (7 entries: 3 dataset manifests, `mobilenet_v3_small-047dcff4.pth`, 2 verified backups, 1 incomplete `p26_rc.zip` safely skipped).
-4. **Verification**: `ruff check scripts/inventory_assets.py` (**exit 0**), `pytest backend/tests/test_phase24.py backend/tests/test_phase25.py -v` (**8 passed, 1 warning, exit 0** in `28.93s`).
+## Completed This Milestone (Phase 27 — Asset Recoverability & Recommendations Verification)
+1. **Recursive Asset Inventory (`scripts/verify_asset_restore.py` -> `reports/assets/phase27_asset_summary.json`)**:
+   - **`4,206` files**, **`2,731,360,954` bytes (~2.73 GB)** reconciled (`datasets`: `4,205` files / `2,721,054,403` bytes; `weights`: `1` file / `10,306,551` bytes).
+2. **Asset Backup & SHA-256 Restore Parity Drill (`reports/assets/phase27_asset_restore_drill.json`)**:
+   - Archive: `.cache/backups/aegis_assets_p27_verified.zip` (`9,512,383` bytes), SHA-256 `63d43a7aedb34ef574b2aa4177c42ad527b5aeb3c197d8d4686b8107dd3ad9e7`.
+   - Restored to `.cache/restore_staging_p27_assets`: `4` files (3 dataset manifests + `mobilenet_v3_small-047dcff4.pth`), **`parity_ok: true`**, **`mismatches: []`**.
+3. **Verification**:
+   - `ruff check scripts/verify_asset_restore.py backend/tests/test_phase27_assets.py` (**exit 0**).
+   - `pytest backend/tests/test_phase27_assets.py backend/tests/test_phase25.py -v` (**4 passed, 1 warning, exit 0** in `4.48s`).
+   - `cd frontend && npm run build` (**exit 0**, built in `1.12s`).
 
-## Current Resources & Deferred Gates
-- **RAM**: `1.51 GB` free / `7.83 GB` total (borderline for Playwright E2E; below `2.0 GB` threshold for `resnet18_v1` / `DEF-010`).
-- **Disk (`F:`)**: `187.23 GB` free.
-- **Deferred / Blocked**: Live Playwright E2E on `Recommendations` tab (`BROWSER_VERIFIED` pending); `resnet18_v1` / `DEF-010` (`BLOCKED` until free RAM > `2.0 GB`).
+## Deferred / Blocked Gates
+- Live Playwright E2E on `Recommendations` tab (`NOT_VERIFIED` — free RAM `1.44 GB`, borderline for Edge + FastAPI + Vite).
+- `resnet18_v1` / `DEF-010` (`BLOCKED` — requires free RAM `> 2.0 GB`).

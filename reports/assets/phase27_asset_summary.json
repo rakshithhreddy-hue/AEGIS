@@ -1,0 +1,16 @@
+{
+  "generated_at_utc": "2026-12-26T13:32:04.640051+00:00",
+  "root": "F:\\ENGINEERING PROJECTS\\AEGIS",
+  "total_files": 4206,
+  "total_bytes": 2731360954,
+  "by_category": {
+    "datasets": {
+      "files": 4205,
+      "bytes": 2721054403
+    },
+    "weights": {
+      "files": 1,
+      "bytes": 10306551
+    }
+  }
+}
