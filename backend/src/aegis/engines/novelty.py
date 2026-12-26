@@ -251,6 +251,69 @@ class LightweightNoveltyDetector:
         )
 
 
+def calibrate_novelty_record(
+    *,
+    calibration_id: str,
+    detector: LightweightNoveltyDetector,
+    val_labels: list[int],
+    val_tensors: list[np.ndarray],
+    primary_model_id: str,
+    feature_extractor: str,
+    detector_algorithm: str,
+    product_category: str,
+    preprocessing_version: str,
+    image_size: int,
+    grid_size: int,
+    reference_dataset: str,
+    validation_split: str = "val",
+    threshold_method: str = "youden",
+    calibrated_at: str = "",
+) -> NoveltyCalibrationRecord:
+    """Create a SHA-256 fingerprinted, validation-only NoveltyCalibrationRecord.
+
+    Directly mitigates DEF-015 by requiring labeled validation calibration rather
+    than relying on the uncalibrated default threshold (2.0) or any hardcoded value.
+    """
+    if validation_split != "val":
+        raise ValueError(
+            f"Novelty calibration must use validation_split='val', got '{validation_split}'."
+        )
+    if not product_category:
+        raise ValueError("product_category is required for novelty calibration scope.")
+    if not detector.fitted:
+        raise RuntimeError("LightweightNoveltyDetector must be fitted before calibration.")
+    if len(val_labels) != len(val_tensors) or not val_labels:
+        raise ValueError("val_labels and val_tensors must be non-empty lists of equal length.")
+
+    from aegis.engines.evaluation import evaluate_predictions, select_validation_threshold
+
+    ratios = [float(detector.score(t).novelty_ratio) for t in val_tensors]
+    cal = select_validation_threshold(val_labels, ratios, method=threshold_method)
+    thr = float(cal["threshold"])
+    if not np.isfinite(thr) or thr <= 0.0:
+        raise ValueError(f"Calibrated novelty threshold must be finite and > 0, got {thr}.")
+    ev = evaluate_predictions(val_labels, ratios, threshold=thr)
+
+    return NoveltyCalibrationRecord(
+        calibration_id=calibration_id,
+        primary_model_id=primary_model_id,
+        feature_extractor=feature_extractor,
+        detector_algorithm=detector_algorithm,
+        product_category=product_category,
+        preprocessing_version=preprocessing_version,
+        image_size=int(image_size),
+        grid_size=int(grid_size),
+        reference_dataset=reference_dataset,
+        validation_split="val",
+        threshold_method=str(cal["method"]),
+        threshold=thr,
+        baseline_nn_distance=round(float(detector._baseline_nn), 6),
+        validation_metrics=ev.to_dict(),
+        calibrated_at=calibrated_at,
+        experimental=True,
+    ).with_fingerprint()
+
+
 def assess_model_disagreement(decisions: list[bool]) -> dict[str, Any]:
     """Flag uncertainty when multiple detectors disagree on the same image."""
     if not decisions:

@@ -1,8 +1,8 @@
 # AEGIS — Live Progress Tracker
 
 - **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-- **Last Checkpoint**: `2026-12-26T14:24+05:30`
-- **Current Phase**: Phase 20 — API Cold-Start Optimisation (`DEF-017` Fixed) Complete
+- **Last Checkpoint**: `2026-12-26T14:28+05:30`
+- **Current Phase**: Phase 21 — Audit & Validation-Only Novelty Calibration Helper (`DEF-015` Mitigated) Complete
 - **Full Industrial Requirement Inventory**: **21 / 24 (87.5%) verified**, **2 EXPERIMENTAL** (`AEGIS-REQ-14`, `AEGIS-REQ-15`), **1 PARTIALLY VERIFIED** (`AEGIS-REQ-07` ResNet18 deferred on `<2 GB` RAM hosts)
 - **Critical / High Open Defects**: `0`
 
@@ -58,6 +58,11 @@
   - Cold-start `list_extractors()` latency dropped **`12,915 ms → 110.39 ms` (117× faster)** with `torch=false`, `torchvision=false`, `mobilenet_cached=true`.
   - Added `backend/tests/test_phase20.py`; `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`46 passed, 1 warning`** (`88.53s`), Frontend build **`1.08s`**.
 
+- **Phase 21 (verified; Phase 13 remains production baseline)**:
+  - Audited remaining requirements/defects at `0.98 GB` free RAM (`resnet18_v1` `DEF-010` remains deferred).
+  - Implemented `calibrate_novelty_record()` in `backend/src/aegis/engines/novelty.py` (mitigates `DEF-015` by enforcing `validation_split="val"`, required `product_category`, finite `>0` threshold, and SHA-256 fingerprinting).
+  - Added `backend/tests/test_phase21.py`; `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`47 passed, 1 warning`** (`35.57s`), Frontend build **`964ms`**.
+
 ## Next Recommended Tasks
 1. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
-2. Explore additional real VisA categories beyond PCB1 or further UI polish as requested.
+2. Evaluate a second VisA category (e.g., `pcb2` or `candle`) from `data/datasets/VisA_20220922.tar` to test generalisation beyond PCB1 when RAM permits.
