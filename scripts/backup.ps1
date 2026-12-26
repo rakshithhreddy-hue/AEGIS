@@ -1,6 +1,7 @@
 # Non-destructive local backup of AEGIS runtime data inside .cache/backups/.
 param(
-    [string]$Label = "manual"
+    [string]$Label = "manual",
+    [switch]$ExcludeDatasets
 )
 $ErrorActionPreference = "Stop"
 $AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
@@ -16,7 +17,12 @@ $Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $SafeLabel = ($Label -replace "[^a-zA-Z0-9_-]", "_")
 $ZipPath = Join-Path $BackupDir "aegis_data_${Stamp}_${SafeLabel}.zip"
 
-Compress-Archive -Path "$DataDir\*" -DestinationPath $ZipPath -Force
+if ($ExcludeDatasets) {
+    $Items = Get-ChildItem -Path $DataDir -Force | Where-Object { $_.Name -ne "datasets" } | Select-Object -ExpandProperty FullName
+    Compress-Archive -Path $Items -DestinationPath $ZipPath -Force
+} else {
+    Compress-Archive -Path "$DataDir\*" -DestinationPath $ZipPath -Force
+}
 $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash
 "$Hash  $(Split-Path $ZipPath -Leaf)" | Set-Content -Path "$ZipPath.sha256" -Encoding ASCII
 Write-Host "Backup created: $ZipPath" -ForegroundColor Green
