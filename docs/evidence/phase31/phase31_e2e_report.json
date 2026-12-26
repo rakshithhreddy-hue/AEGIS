@@ -1,0 +1,25 @@
+{
+  "backend_url": "http://127.0.0.1:8000",
+  "frontend_url": "http://127.0.0.1:5173",
+  "isolated_root": "F:\\ENGINEERING PROJECTS\\AEGIS\\.cache\\phase31_e2e_root",
+  "browser": "msedge (headless, 1 worker)",
+  "visited_tabs": [
+    "Inspect",
+    "Batch",
+    "Datasets",
+    "Models",
+    "Recommendations",
+    "Benchmarks",
+    "History",
+    "System"
+  ],
+  "recommendations_checks": {
+    "heading_visible": true,
+    "dataset_select_visible": true,
+    "policy_select_visible": true,
+    "run_button_visible": true
+  },
+  "console_errors": [],
+  "http_errors": [],
+  "status": "PASS"
+}
