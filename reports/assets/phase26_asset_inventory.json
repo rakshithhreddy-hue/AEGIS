@@ -1,0 +1,49 @@
+{
+  "generated_at_utc": "2026-12-26T13:24:36.408784+00:00",
+  "root": "F:\\ENGINEERING PROJECTS\\AEGIS",
+  "entry_count": 7,
+  "entries": [
+    {
+      "category": "manifests",
+      "rel_path": "data/datasets/visa_candle/manifest.json",
+      "size_bytes": 31931,
+      "sha256": "5bc7933800914b23c2e5e90c34759cbe81edd223b2b00341c3efb2a9624b6c44"
+    },
+    {
+      "category": "manifests",
+      "rel_path": "data/datasets/visa_pcb1/manifest_aegis.json",
+      "size_bytes": 31920,
+      "sha256": "c2640d076d642f63bacb06b32b2ceef1ec808aea6b316e008809a7d46cf8f49d"
+    },
+    {
+      "category": "manifests",
+      "rel_path": "data/datasets/visa_pcb2/manifest.json",
+      "size_bytes": 31931,
+      "sha256": "b32e680ac15d759ae292801ea57155b261f46e5aebf9e3c2deefde1ea89bbf38"
+    },
+    {
+      "category": "weights",
+      "rel_path": ".cache/torch/hub/checkpoints/mobilenet_v3_small-047dcff4.pth",
+      "size_bytes": 10306551,
+      "sha256": "047dcff4addef86ea5bc2eff13c9614dc11f47ab1160d0a71a25e7db994f4e1f"
+    },
+    {
+      "category": "backups",
+      "rel_path": ".cache/backups/aegis_data_20261220_120617_drill.zip",
+      "size_bytes": 2792,
+      "sha256": "83c7cd0bb99d3cdc3b432806157799d179b9ba385594dd03d67269bf05e477f8"
+    },
+    {
+      "category": "backups",
+      "rel_path": ".cache/backups/aegis_data_20261226_180744_p26_rc.zip",
+      "size_bytes": 2502595372,
+      "sha256": "skipped_large_file"
+    },
+    {
+      "category": "backups",
+      "rel_path": ".cache/backups/aegis_data_20261226_184521_p26_verified.zip",
+      "size_bytes": 23030,
+      "sha256": "8caa9e1c097c7e024c02ca37d3c375a46836c728a1fe88740a9de26290e619f3"
+    }
+  ]
+}
