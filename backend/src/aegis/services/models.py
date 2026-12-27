@@ -60,6 +60,16 @@ class ModelCache:
                 raise AnomalyModelError(
                     f"Model load blocked ({compat['status']}): {compat['reason']}"
                 )
+        else:
+            compat = verify_model_compatibility(record, target_category=None)
+            if compat["status"] in (
+                "INSUFFICIENT_PERFORMANCE",
+                "INSUFFICIENT_EVIDENCE",
+                "RESOURCE_EXCLUDED",
+            ):
+                raise AnomalyModelError(
+                    f"Model load blocked ({compat['status']}): {compat['reason']}"
+                )
         with self._lock:
             if self._cached_id == record.id and self._cached_model is not None:
                 return self._cached_model
