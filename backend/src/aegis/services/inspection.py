@@ -24,6 +24,7 @@ from aegis.engines.novelty import (
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 from aegis.engines.quality import QualityConfig, assess_image_quality
 from aegis.engines.spatial import generate_spatial_evidence
+from aegis.services.audit import record_audit_event
 from aegis.services.models import model_cache
 
 
@@ -306,6 +307,23 @@ def run_inspection(
     record.report_rel_path = report_path.relative_to(settings.data_dir).as_posix()
 
     db.add(record)
+    db.flush()
+    record_audit_event(
+        db,
+        event_type="inspection_completed",
+        actor="SYSTEM",
+        record_id=record.id,
+        outcome=str(record.reliability_state),
+        details={
+            "model_id": model_rec.id,
+            "image_hash": record.image_hash,
+            "anomaly_detected": bool(record.anomaly_detected),
+            "review_required": bool(record.review_required),
+            "feature_extractor": model_rec.feature_extractor,
+            "algorithm": model_rec.algorithm,
+            "category": effective_category or None,
+        },
+    )
     db.commit()
     db.refresh(record)
     return record
