@@ -473,13 +473,28 @@ def save_inspection_review(
     body: InspectionReviewIn,
     db: Session = Depends(get_db),
 ) -> InspectionOut:
+    from aegis.services.audit import record_audit_event
+
     rec = db.query(InspectionRecord).filter(InspectionRecord.id == inspection_id).first()
     if rec is None:
         raise HTTPException(status_code=404, detail="Inspection not found.")
+    previous_decision = rec.human_decision or ""
     rec.human_decision = body.human_decision
     rec.review_notes = body.review_notes.strip()
     if body.human_decision in ("approved_normal", "confirmed_anomaly"):
         rec.review_required = False
+    record_audit_event(
+        db,
+        event_type="inspection_reviewed",
+        actor="LOCAL_UNAUTHENTICATED_OPERATOR",
+        record_id=rec.id,
+        outcome=str(body.human_decision),
+        details={
+            "previous_decision": previous_decision,
+            "human_decision": body.human_decision,
+            "original_anomaly_detected": rec.anomaly_detected,
+        },
+    )
     db.commit()
     db.refresh(rec)
     return _serialize_inspection(rec)
