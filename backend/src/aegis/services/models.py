@@ -15,6 +15,7 @@ from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import ReferenceModelRecord
 from aegis.engines.anomaly import AnomalyModelError, BaseAnomalyDetector, create_detector
+from aegis.engines.compatibility import check_model_dataset_compatibility
 from aegis.engines.features import (
     feature_cache_status,
     get_feature_extractor,
@@ -239,6 +240,23 @@ def deactivate_model(db: Session, model_id: str) -> ReferenceModelRecord:
     db.commit()
     db.refresh(target)
     return target
+
+
+def verify_model_compatibility(
+    record: ReferenceModelRecord,
+    target_category: str | None,
+    target_dataset_fingerprint: str | None = None,
+) -> dict[str, Any]:
+    """Evaluate a persisted model record's category and provenance compatibility safely."""
+    try:
+        parsed = json.loads(record.config_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        parsed = {}
+    return check_model_dataset_compatibility(
+        parsed if isinstance(parsed, dict) else {},
+        target_category=target_category,
+        target_dataset_fingerprint=target_dataset_fingerprint,
+    )
 
 
 def verify_model_integrity(

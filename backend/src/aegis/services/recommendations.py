@@ -14,6 +14,7 @@ from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import RecommendationRun, ReferenceModelRecord
 from aegis.db.session import get_session_factory
+from aegis.engines.compatibility import check_model_dataset_compatibility
 from aegis.engines.features import list_extractors
 from aegis.engines.model_selection import (
     DEFAULT_CANDIDATES,
@@ -269,6 +270,25 @@ def approve_recommendation_run(
         raise RuntimeError("Cannot approve stale recommendation; dataset or configuration changed.")
 
     cfg = json.loads(rec.config_json or "{}")
+    draft_cfg = {
+        "source_recommendation_id": rec.id,
+        "dataset_id": rec.dataset_id,
+        "category": rec.dataset_id,
+        "dataset_fingerprint": rec.dataset_fingerprint,
+        "feature_extractor": rec.recommended_extractor,
+        "qualification_status": "RECOMMENDED_CANDIDATE",
+        "score_is_calibrated": False,
+        "policy": rec.policy,
+        "grid_size": int(cfg.get("grid_size", 32)),
+        "max_memory_patches": int(cfg.get("max_memory_patches", 4096)),
+    }
+    compat = check_model_dataset_compatibility(
+        draft_cfg,
+        target_category=rec.dataset_id,
+        target_dataset_fingerprint=rec.dataset_fingerprint,
+    )
+    if not compat["compatible"]:
+        raise RuntimeError(f"Compatibility check failed: {compat['reason']}")
     draft = ReferenceModelRecord(
         name=f"{rec.dataset_id}_{rec.recommended_extractor}_draft",
         algorithm="patchcore_lite",
@@ -276,15 +296,7 @@ def approve_recommendation_run(
         image_size=int(cfg.get("image_size", 512)),
         status="draft",
         is_active=False,
-        config_json=json.dumps(
-            {
-                "source_recommendation_id": rec.id,
-                "dataset_id": rec.dataset_id,
-                "policy": rec.policy,
-                "grid_size": int(cfg.get("grid_size", 32)),
-                "max_memory_patches": int(cfg.get("max_memory_patches", 4096)),
-            }
-        ),
+        config_json=json.dumps(draft_cfg),
     )
     db.add(draft)
     db.flush()
