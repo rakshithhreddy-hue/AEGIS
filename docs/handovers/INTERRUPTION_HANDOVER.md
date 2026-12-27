@@ -1,17 +1,18 @@
 # AEGIS — Self-Contained Interruption Handover
 
-**Last Updated**: `2026-12-27T10:47+05:30`
+**Last Updated**: `2026-12-27T10:53+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Previous Commit**: `017f136` (`017f136dce37c081d493d5d4cc4fe5859aeb3340`)
+**Branch**: `master` | **Previous Commit**: `101f0a6` (`101f0a6959f62c2d401854db8374b5a2bc8e36bc`)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git` (`main` & `master` synchronized)
 **Working-Tree State**: `M frontend/tsconfig.tsbuildinfo`, untracked `AEGIS/` (preserved)
 
-## Completed This Milestone (Phase 56 — Independent Clean-Room Model Validation)
-- Ran full `visa_pcb2` benchmark (`train=40` normal, `val=40`, `test=60`, `multiscale_texture_v1` + `patchcore_lite`, `512px`/`grid32`/`bank4096`, `youden`, `sigma=8.0`) inside `.cache/phase54_cleanroom/checkout`:
-  - `val`: AUROC `0.8950`, AP `0.9152`, F1 `0.8718`, Recall `0.8500`, FPR `0.1000`, Pixel AUROC `0.9445`, AU-PRO `0.7925`.
-  - `test`: AUROC **`0.9367`**, AP **`0.9390`**, F1 **`0.8235`**, Recall **`0.9333`**, FPR `0.3333`, Pixel AUROC `0.9224`, Pixel AP `0.3147`, AU-PRO `0.7749`, RSS **`141.9 MB`**.
-  - Exact 4-decimal reproducibility vs Phase 23; `0` duplicates, `0` leakage.
-- Report: `docs/quality/PHASE56_MODEL_AND_OPERATOR_ACCEPTANCE_REPORT.md`.
+## Completed This Milestone (Phase 57 — Validation-Only Policy & Spatial Ablation)
+- **Operating-point trade-offs** (`visa_pcb2` `val`, `test` untouched):
+  - `youden` / `f1`: `thr=3.0539`, `P=0.8947`, `R=0.8500`, `F1=0.8718`, `FPR=0.1000`.
+  - `recall_at_min`: `thr=2.7203`, `R=0.9500`, `FPR=0.7000`.
+  - `precision_at_min`: `thr=3.3223`, `P=1.0000`, `R=0.7000`, `FPR=0.0000`.
+- **Spatial smoothing ablation** (`visa_pcb2` `val`, 20 masks): monotonic gain `sigma=0.0 -> 12.0` (`Pixel AUROC 0.8292 -> 0.8438`, `Pixel AP 0.0489 -> 0.0569`, `AU-PRO 0.4978 -> 0.5167`).
+- Report: `docs/quality/PHASE57_DECISION_AND_LOCALISATION_REPORT.md`.
 
 ## Release Decision
 - **Academic / Research**: **GO**
