@@ -1,0 +1,105 @@
+{
+  "dataset_id": "visa_candle",
+  "dataset_fingerprint": "9cfd4c538e1878a64e3bafddee1c47c69a70d0a8ee83ca9f175b443d0c2f7130",
+  "train_count": 40,
+  "val_count": 40,
+  "val_normal_count": 20,
+  "val_anomaly_count": 20,
+  "policy": "balanced",
+  "calibration_method": "youden",
+  "seed": 42,
+  "config_fingerprint": "bf78df88c219e08e26f65e72497f771b6dc1ecb0a54eb0470083eb0d60cf7865",
+  "status": "recommended",
+  "recommended_extractor": "mobilenet_v3_small_v1",
+  "candidates": [
+    {
+      "extractor": "mobilenet_v3_small_v1",
+      "algorithm": "patchcore_lite",
+      "status": "evaluated",
+      "eligible": true,
+      "accepted": true,
+      "rejection_reasons": [],
+      "metrics": {
+        "auroc": 0.95,
+        "average_precision": 0.9475,
+        "precision": 0.8636,
+        "recall": 0.95,
+        "f1": 0.9048,
+        "fpr": 0.15,
+        "fnr": 0.05,
+        "tp": 19,
+        "tn": 17,
+        "fp": 3,
+        "fn": 1,
+        "pixel_auroc": 0.9957,
+        "pixel_ap": 0.4637,
+        "au_pro": 0.9695,
+        "pixel_iou": 0.2683,
+        "pixel_dice": 0.3941
+      },
+      "mask_audit": {
+        "expected_masks": 20,
+        "matched_masks": 20,
+        "missing_masks": 0,
+        "rejected_masks": 0
+      },
+      "threshold": 7.675115,
+      "pixel_threshold": 6.532263,
+      "mean_latency_ms": 56.64,
+      "p95_latency_ms": 86.98,
+      "fit_time_s": 11.44
+    },
+    {
+      "extractor": "multiscale_texture_v1",
+      "algorithm": "patchcore_lite",
+      "status": "evaluated",
+      "eligible": true,
+      "accepted": false,
+      "rejection_reasons": [
+        "auroc 0.6250 < 0.70",
+        "recall 0.6000 < 0.75",
+        "fpr 0.4500 > 0.35"
+      ],
+      "metrics": {
+        "auroc": 0.625,
+        "average_precision": 0.6247,
+        "precision": 0.5714,
+        "recall": 0.6,
+        "f1": 0.5854,
+        "fpr": 0.45,
+        "fnr": 0.4,
+        "tp": 12,
+        "tn": 11,
+        "fp": 9,
+        "fn": 8,
+        "pixel_auroc": 0.8982,
+        "pixel_ap": 0.0437,
+        "au_pro": 0.6671,
+        "pixel_iou": 0.0201,
+        "pixel_dice": 0.0389
+      },
+      "mask_audit": {
+        "expected_masks": 20,
+        "matched_masks": 20,
+        "missing_masks": 0,
+        "rejected_masks": 0
+      },
+      "threshold": 2.913576,
+      "pixel_threshold": 1.55798,
+      "mean_latency_ms": 158.82,
+      "p95_latency_ms": 253.6,
+      "fit_time_s": 13.28
+    }
+  ],
+  "rejection_reasons": [],
+  "limitations": [
+    "Evaluated on 20 normal and 20 anomaly validation samples only.",
+    "Recommendation does not automatically modify active inspection models."
+  ],
+  "timestamp_utc": "2026-12-27T09:13:59.685420+00:00",
+  "git_revision": "c87bb58",
+  "software_versions": {
+    "python": "3.12.2",
+    "numpy": "2.2.6"
+  }
+}
