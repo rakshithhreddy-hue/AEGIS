@@ -25,6 +25,7 @@ from aegis.engines.model_selection import (
     compute_dataset_fingerprint,
     select_best_extractor,
 )
+from aegis.services.audit import record_audit_event
 
 _RECOMMENDATION_SEMAPHORE = threading.Semaphore(1)
 
@@ -303,6 +304,17 @@ def approve_recommendation_run(
     rec.review_state = "approved"
     rec.review_notes = notes
     rec.draft_model_id = draft.id
+    record_audit_event(
+        db,
+        event_type="recommendation_approved",
+        record_id=rec.id,
+        outcome="approved",
+        details={
+            "dataset_id": rec.dataset_id,
+            "recommended_extractor": rec.recommended_extractor,
+            "draft_model_id": draft.id,
+        },
+    )
     db.commit()
     db.refresh(rec)
     return rec
@@ -318,6 +330,13 @@ def reject_recommendation_run(
         raise RuntimeError(f"Recommendation already reviewed ({rec.review_state!r}).")
     rec.review_state = "rejected"
     rec.review_notes = notes
+    record_audit_event(
+        db,
+        event_type="recommendation_rejected",
+        record_id=rec.id,
+        outcome="rejected",
+        details={"dataset_id": rec.dataset_id},
+    )
     db.commit()
     db.refresh(rec)
     return rec
