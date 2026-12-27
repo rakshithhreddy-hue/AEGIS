@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from aegis.core.config import get_settings
 from aegis.engines.anomaly import PatchCoreLiteDetector
 from aegis.engines.datasets import resolve_ground_truth_mask
 from aegis.engines.evaluation import (
@@ -26,6 +27,7 @@ from aegis.engines.evaluation import (
     select_validation_threshold,
 )
 from aegis.engines.features import get_feature_extractor, list_extractors, unload_feature_extractors
+from aegis.engines.ingestion import decode_and_validate_image
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 
 SUPPORTED_POLICIES = (
@@ -192,16 +194,16 @@ def _evaluate_candidate(
     t_fit0 = time.perf_counter()
     ext = get_feature_extractor(cfg.extractor, grid_size=cfg.grid_size)
 
+    settings = get_settings()
+
     def _extract_batch(paths: list[Path]) -> tuple[list[np.ndarray], list[float], list[Any]]:
         feats: list[np.ndarray] = []
         latencies: list[float] = []
         metas: list[Any] = []
         for p in paths:
-            img = cv2.imread(str(p), cv2.IMREAD_COLOR)
-            if img is None:
-                raise ValueError(f"Corrupt or unreadable image: {p.name}")
+            _, rgb = decode_and_validate_image(p.read_bytes(), p.name, settings)
             t0 = time.perf_counter()
-            prep, meta = preprocess_image(img, target_size=cfg.image_size)
+            prep, meta = preprocess_image(rgb, target_size=cfg.image_size)
             feats.append(ext.extract(prep))
             metas.append(meta)
             latencies.append((time.perf_counter() - t0) * 1000.0)
@@ -273,13 +275,13 @@ def _evaluate_candidate(
     missing_masks = 0
     rejected_masks = 0
     for idx, p in enumerate(val_anom_paths):
-        img = cv2.imread(str(p), cv2.IMREAD_COLOR)
-        hw = img.shape[:2] if img is not None else None
+        meta_idx = len(val_norm_paths) + idx
+        meta = val_metas[meta_idx]
+        hw = (meta.orig_height, meta.orig_width)
         mask, mstatus = resolve_ground_truth_mask(ds_dir, "val", p, expected_hw=hw)
         if mstatus == "matched" and mask is not None:
             matched_masks += 1
-            meta_idx = len(val_norm_paths) + idx
-            up = inverse_map_score_map(score_maps[meta_idx], val_metas[meta_idx]).astype(np.float32)
+            up = inverse_map_score_map(score_maps[meta_idx], meta).astype(np.float32)
             if up.shape[:2] != mask.shape[:2]:
                 up = cv2.resize(
                     up,
