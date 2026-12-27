@@ -26,7 +26,7 @@ from aegis.engines.evaluation import (
     select_validation_threshold,
 )
 from aegis.engines.features import get_feature_extractor, list_extractors, unload_feature_extractors
-from aegis.engines.preprocessing import preprocess_image
+from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 
 SUPPORTED_POLICIES = (
     "balanced",
@@ -192,27 +192,29 @@ def _evaluate_candidate(
     t_fit0 = time.perf_counter()
     ext = get_feature_extractor(cfg.extractor, grid_size=cfg.grid_size)
 
-    def _extract_batch(paths: list[Path]) -> tuple[list[np.ndarray], list[float]]:
+    def _extract_batch(paths: list[Path]) -> tuple[list[np.ndarray], list[float], list[Any]]:
         feats: list[np.ndarray] = []
         latencies: list[float] = []
+        metas: list[Any] = []
         for p in paths:
             img = cv2.imread(str(p), cv2.IMREAD_COLOR)
             if img is None:
                 raise ValueError(f"Corrupt or unreadable image: {p.name}")
             t0 = time.perf_counter()
-            prep, _ = preprocess_image(img, target_size=cfg.image_size)
+            prep, meta = preprocess_image(img, target_size=cfg.image_size)
             feats.append(ext.extract(prep))
+            metas.append(meta)
             latencies.append((time.perf_counter() - t0) * 1000.0)
-        return feats, latencies
+        return feats, latencies, metas
 
-    train_feats, _ = _extract_batch(train_paths)
+    train_feats, _, _ = _extract_batch(train_paths)
     det = PatchCoreLiteDetector(max_memory_patches=cfg.max_memory_patches)
     det.fit(train_feats)
     fit_time_s = time.perf_counter() - t_fit0
 
     val_paths = val_norm_paths + val_anom_paths
     val_labels = [0] * len(val_norm_paths) + [1] * len(val_anom_paths)
-    val_feats, val_latencies = _extract_batch(val_paths)
+    val_feats, val_latencies, val_metas = _extract_batch(val_paths)
 
     scores: list[float] = []
     score_maps: list[np.ndarray] = []
@@ -276,11 +278,14 @@ def _evaluate_candidate(
         mask, mstatus = resolve_ground_truth_mask(ds_dir, "val", p, expected_hw=hw)
         if mstatus == "matched" and mask is not None:
             matched_masks += 1
-            up = cv2.resize(
-                score_maps[len(val_norm_paths) + idx].astype(np.float32),
-                (mask.shape[1], mask.shape[0]),
-                interpolation=cv2.INTER_LINEAR,
-            )
+            meta_idx = len(val_norm_paths) + idx
+            up = inverse_map_score_map(score_maps[meta_idx], val_metas[meta_idx]).astype(np.float32)
+            if up.shape[:2] != mask.shape[:2]:
+                up = cv2.resize(
+                    up,
+                    (mask.shape[1], mask.shape[0]),
+                    interpolation=cv2.INTER_LINEAR,
+                )
             if cfg.pixel_smooth_sigma > 0:
                 up = cv2.GaussianBlur(up, (0, 0), sigmaX=cfg.pixel_smooth_sigma)
             gt_masks.append(mask)
