@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { BatchTab } from "./BatchTab";
 import { BenchmarksTab } from "./BenchmarksTab";
+import { AuditTab } from "./AuditTab";
 import { RecommendationsTab } from "./RecommendationsTab";
 import { DatasetsTab } from "./DatasetsTab";
 import type {
@@ -14,7 +15,7 @@ import type {
   ModelItem,
 } from "./types";
 
-type Tab = "inspect" | "batch" | "datasets" | "models" | "recommendations" | "benchmarks" | "history" | "system";
+type Tab = "inspect" | "batch" | "datasets" | "models" | "recommendations" | "benchmarks" | "history" | "audit" | "system";
 type ArtifactView = "overlay" | "heatmap" | "mask" | "original";
 
 export default function App() {
@@ -320,6 +321,7 @@ export default function App() {
     { id: "datasets", label: "Datasets" },
     { id: "models", label: "Models" },
     { id: "recommendations", label: "Recommendations" },
+    { id: "audit", label: "Audit" },
     { id: "benchmarks", label: "Benchmarks" },
     { id: "history", label: "History" },
     { id: "system", label: "System" },
@@ -824,6 +826,8 @@ export default function App() {
             onRefreshModels={refreshAll}
           />
         )}
+
+        {tab === "audit" && <AuditTab />}
 
         {tab === "benchmarks" && (
           <BenchmarksTab
