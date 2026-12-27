@@ -41,9 +41,25 @@ class ModelCache:
         self._cached_id: str | None = None
         self._cached_model: BaseAnomalyDetector | None = None
 
-    def get(self, record: ReferenceModelRecord, settings: Settings) -> BaseAnomalyDetector:
+    def get(
+        self,
+        record: ReferenceModelRecord,
+        settings: Settings,
+        target_category: str | None = None,
+        target_dataset_fingerprint: str | None = None,
+    ) -> BaseAnomalyDetector:
         if record.status != "ready" or not record.artifact_path:
             raise AnomalyModelError(f"Model '{record.name}' is not ready (status={record.status}).")
+        if target_category is not None:
+            compat = verify_model_compatibility(
+                record,
+                target_category=target_category,
+                target_dataset_fingerprint=target_dataset_fingerprint,
+            )
+            if not compat["compatible"]:
+                raise AnomalyModelError(
+                    f"Model load blocked ({compat['status']}): {compat['reason']}"
+                )
         with self._lock:
             if self._cached_id == record.id and self._cached_model is not None:
                 return self._cached_model
@@ -215,8 +231,16 @@ def train_reference_model(
     return fit_existing_model(db, settings, record, files, detector_config=detector_config)
 
 
-def activate_model(db: Session, model_id: str) -> ReferenceModelRecord:
-    """Mark a ready model as the single active default model."""
+def activate_model(
+    db: Session,
+    model_id: str,
+    target_category: str | None = None,
+    target_dataset_fingerprint: str | None = None,
+) -> ReferenceModelRecord:
+    """Mark a ready model as the single active default model.
+
+    Enforces category/qualification compatibility before clearing any existing active model.
+    """
     target = db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
     if target is None:
         raise ValueError(f"Reference model '{model_id}' not found.")
@@ -224,6 +248,26 @@ def activate_model(db: Session, model_id: str) -> ReferenceModelRecord:
         raise AnomalyModelError(
             f"Only 'ready' models can be activated (model status is '{target.status}')."
         )
+    if target_category is not None:
+        compat = verify_model_compatibility(
+            target,
+            target_category=target_category,
+            target_dataset_fingerprint=target_dataset_fingerprint,
+        )
+        if not compat["compatible"]:
+            raise AnomalyModelError(
+                f"Model activation blocked ({compat['status']}): {compat['reason']}"
+            )
+    else:
+        compat = verify_model_compatibility(target, target_category=None)
+        if compat["status"] in (
+            "INSUFFICIENT_PERFORMANCE",
+            "INSUFFICIENT_EVIDENCE",
+            "RESOURCE_EXCLUDED",
+        ):
+            raise AnomalyModelError(
+                f"Model activation blocked ({compat['status']}): {compat['reason']}"
+            )
     db.query(ReferenceModelRecord).update({ReferenceModelRecord.is_active: False})
     target.is_active = True
     db.commit()
