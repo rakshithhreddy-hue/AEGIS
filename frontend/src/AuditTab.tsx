@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { API_BASE } from "./api";
 
 interface AuditEventItem {
   event_id: string;
@@ -59,7 +60,7 @@ export function AuditTab() {
         ascending: "false",
       });
       if (eventType) params.set("event_type", eventType);
-      const res = await fetch(`/api/v1/audit/events?${params.toString()}`);
+      const res = await fetch(`${API_BASE}/audit/events?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: AuditEventsResponse = await res.json();
       setEvents(data.items);
@@ -79,7 +80,7 @@ export function AuditTab() {
     setVerifying(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/audit/verify");
+      const res = await fetch(`${API_BASE}/audit/verify`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setVerifyResult(await res.json());
     } catch (err) {
@@ -92,7 +93,7 @@ export function AuditTab() {
   const exportCheckpoint = async () => {
     setError(null);
     try {
-      const res = await fetch("/api/v1/audit/checkpoint");
+      const res = await fetch(`${API_BASE}/audit/checkpoint`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });

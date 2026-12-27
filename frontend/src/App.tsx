@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api } from "./api";
+import { API_BASE, api } from "./api";
 import { BatchTab } from "./BatchTab";
 import { BenchmarksTab } from "./BenchmarksTab";
 import { AuditTab } from "./AuditTab";
@@ -820,7 +820,7 @@ export default function App() {
         {tab === "datasets" && <DatasetsTab datasets={datasets} onRefresh={refreshAll} />}
         {tab === "recommendations" && (
           <RecommendationsTab
-            apiBase="/api/v1"
+            apiBase={API_BASE}
             datasets={datasets}
             extractors={extractors}
             onRefreshModels={refreshAll}

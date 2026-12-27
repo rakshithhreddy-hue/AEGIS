@@ -9,7 +9,9 @@ import type {
   ModelItem,
 } from "./types";
 
-const BASE = "/api/v1";
+export const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") || "/api/v1";
+const BASE = API_BASE;
 
 async function parseJson<T>(res: Response): Promise<T> {
   if (!res.ok) {

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: aegis-spatial-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && pip install --no-deps -e .
+    startCommand: uvicorn aegis.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.2
+      - key: AEGIS_ROOT
+        value: /tmp/aegis
+      - key: AEGIS_DEVICE
+        value: cpu
+      - key: AEGIS_MAX_CONCURRENCY
+        value: "1"
