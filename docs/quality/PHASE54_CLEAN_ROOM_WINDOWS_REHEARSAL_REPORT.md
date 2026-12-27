@@ -17,6 +17,7 @@
 | Clean-Room Ruff | `checkout\backend\.venv\Scripts\ruff.exe check backend/src backend/tests` | **EXIT 0** (`All checks passed!`) |
 | Clean-Room Pytest | `checkout\backend\.venv\Scripts\pytest.exe backend/tests -q` (with `AEGIS_ROOT`/`TMP`/`TEMP`/`TMPDIR` scoped inside checkout) | **EXIT 0** (**`58 passed, 2 skipped, 1 warning in 42.41s`**) |
 | Asset Archive Verification | `Get-FileHash .cache\backups\aegis_full_assets_p28.zip -Algorithm SHA256` | **Exact Match**: `6138357752F0218792596A0FC4CA72164E35E7CE5721042BC49B8EBF9CF33D8F` |
+| Clean-Room Live Pilot Smoke | Restore `aegis_full_assets_p28.zip` → start uvicorn `127.0.0.1:8054` → `GET /api/v1/health` → `POST /api/v1/datasets/register` (`visa_pcb2`) → SQLite integrity check | **EXIT 0** (`20s`, `status: ok`, `visa_pcb2` `140` items registered, `PRAGMA integrity_check = ok`, `0` FK errors, `db_datasets_count: 1`) |
 
 *Note*: The 2 skipped tests in the clean checkout are `test_phase29_recovery_and_ops.py::{test_restored_datasets_and_manifests_operational, test_real_cpu_inference_smoke_on_restored_assets}`, which require the optional `.cache/restore_staging_p28` dataset directory—confirming clean-room isolation from the original developer workspace.
 
