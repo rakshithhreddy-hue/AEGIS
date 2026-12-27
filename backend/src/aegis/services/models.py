@@ -23,6 +23,7 @@ from aegis.engines.features import (
 )
 from aegis.engines.ingestion import decode_and_validate_image
 from aegis.engines.preprocessing import preprocess_image
+from aegis.services.audit import record_audit_event
 
 
 def _sha256_file(path: Path) -> str:
@@ -280,6 +281,17 @@ def activate_model(
             )
     db.query(ReferenceModelRecord).update({ReferenceModelRecord.is_active: False})
     target.is_active = True
+    record_audit_event(
+        db,
+        event_type="model_activated",
+        record_id=target.id,
+        outcome="success",
+        details={
+            "name": target.name,
+            "feature_extractor": target.feature_extractor,
+            "target_category": target_category,
+        },
+    )
     db.commit()
     db.refresh(target)
     return target
@@ -291,6 +303,13 @@ def deactivate_model(db: Session, model_id: str) -> ReferenceModelRecord:
     if target is None:
         raise ValueError(f"Reference model '{model_id}' not found.")
     target.is_active = False
+    record_audit_event(
+        db,
+        event_type="model_deactivated",
+        record_id=target.id,
+        outcome="success",
+        details={"name": target.name},
+    )
     db.commit()
     db.refresh(target)
     return target

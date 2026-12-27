@@ -242,3 +242,20 @@ class RecommendationRun(Base):
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuditEventRecord(Base):
+    """Persistent tamper-evident hash-linked audit event."""
+
+    __tablename__ = "audit_events"
+
+    event_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    seq: Mapped[int] = mapped_column(Integer, unique=True, index=True, nullable=False)
+    prev_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    timestamp_utc: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    record_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(64), nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, default="{}")
