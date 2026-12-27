@@ -1185,3 +1185,47 @@ def export_recommendation(run_id: str, db: Session = Depends(get_db)) -> Respons
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="aegis_recommendation_{run_id}.json"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Operational Audit Ledger (local-only; no auth/RBAC boundary yet)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/audit/events")
+def get_audit_events(
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    event_type: str | None = Query(None),
+    outcome: str | None = Query(None),
+    actor: str | None = Query(None),
+    record_id: str | None = Query(None),
+    ascending: bool = Query(True),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    from aegis.services.audit import list_audit_events
+
+    return list_audit_events(
+        db,
+        limit=limit,
+        offset=offset,
+        event_type=event_type,
+        outcome=outcome,
+        actor=actor,
+        record_id=record_id,
+        ascending=ascending,
+    )
+
+
+@router.get("/audit/verify")
+def verify_audit_ledger(db: Session = Depends(get_db)) -> dict[str, Any]:
+    from aegis.services.audit import verify_persisted_audit_chain
+
+    return verify_persisted_audit_chain(db)
+
+
+@router.get("/audit/checkpoint")
+def get_audit_checkpoint(db: Session = Depends(get_db)) -> dict[str, Any]:
+    from aegis.services.audit import export_audit_checkpoint
+
+    return export_audit_checkpoint(db)
