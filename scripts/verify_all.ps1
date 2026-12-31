@@ -1,7 +1,7 @@
-﻿# Single reliable verification command for AEGIS — Spatial Intelligence.
+# Single reliable verification command for AEGIS — Spatial Intelligence.
 # Exits with non-zero code immediately if any check fails.
 $ErrorActionPreference = "Stop"
-$AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
+$AegisRoot = Split-Path -Parent $PSScriptRoot
 . "$AegisRoot\scripts\env.ps1"
 
 Set-Location $AegisRoot

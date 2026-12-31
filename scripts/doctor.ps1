@@ -1,6 +1,6 @@
-﻿# Clean-room diagnostic & environment verification script for AEGIS — Spatial Intelligence.
+# Clean-room diagnostic & environment verification script for AEGIS — Spatial Intelligence.
 $ErrorActionPreference = "Continue"
-$AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
+$AegisRoot = Split-Path -Parent $PSScriptRoot
 . "$AegisRoot\scripts\env.ps1"
 
 $failures = 0
@@ -22,8 +22,9 @@ Check "Host RAM" {
     $os = Get-CimInstance Win32_OperatingSystem
     return ("{0:N2} GB free / {1:N2} GB total" -f ($os.FreePhysicalMemory/1MB), ($os.TotalVisibleMemorySize/1MB))
 }
-Check "F: Disk Space" {
-    $d = Get-PSDrive F
+$driveName = (Get-Item $AegisRoot).PSDrive.Name
+Check "$($driveName): Disk Space" {
+    $d = Get-PSDrive $driveName
     return ("{0:N2} GB free" -f ($d.Free/1GB))
 }
 Check "Backend venv Python" {

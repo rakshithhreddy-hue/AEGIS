@@ -261,14 +261,14 @@ def build_visa_pcb1_subset(
 
 
 def main() -> int:
+    settings = get_settings()
     parser = argparse.ArgumentParser(description="Extract and adapt local VisA PCB1 dataset")
-    parser.add_argument("--archive", default=r"F:\ENGINEERING PROJECTS\AEGIS\data\datasets\VisA_20220922.tar")
-    parser.add_argument("--raw-dir", default=r"F:\ENGINEERING PROJECTS\AEGIS\data\datasets\visa_pcb1_raw")
-    parser.add_argument("--out-dir", default=r"F:\ENGINEERING PROJECTS\AEGIS\data\datasets\visa_pcb1")
+    parser.add_argument("--archive", default=str(settings.data_dir / "datasets" / "VisA_20220922.tar"))
+    parser.add_argument("--raw-dir", default=str(settings.data_dir / "datasets" / "visa_pcb1_raw"))
+    parser.add_argument("--out-dir", default=str(settings.data_dir / "datasets" / "visa_pcb1"))
     parser.add_argument("--archive-sha256", default="")
     args = parser.parse_args()
 
-    settings = get_settings()
     archive_path = Path(args.archive)
     ext_info = safe_extract_pcb1(archive_path, Path(args.raw_dir), settings.root)
     sha = args.archive_sha256 or _sha256_file(archive_path)

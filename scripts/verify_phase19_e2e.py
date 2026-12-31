@@ -33,7 +33,7 @@ from playwright.sync_api import sync_playwright
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-AEGIS_ROOT = Path(r"F:\ENGINEERING PROJECTS\AEGIS")
+AEGIS_ROOT = Path(__file__).resolve().parent.parent
 E2E_ROOT = AEGIS_ROOT / ".cache" / "phase19_e2e_root"
 SHOTS = AEGIS_ROOT / "docs" / "evidence" / "phase19_e2e"
 BACKEND_URL = "http://127.0.0.1:8000"

@@ -1,95 +1,70 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { API_BASE, api } from "./api";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { api } from "./api";
 import { BatchTab } from "./BatchTab";
-import { BenchmarksTab } from "./BenchmarksTab";
-import { AuditTab } from "./AuditTab";
-import { RecommendationsTab } from "./RecommendationsTab";
-import { DatasetsTab } from "./DatasetsTab";
-import type {
-  BatchJobItem,
-  BenchmarkRunItem,
-  DatasetItem,
-  ExtractorInfo,
-  HardwareInfo,
-  InspectionItem,
-  ModelItem,
-} from "./types";
+import type { BatchJobItem, InspectionItem } from "./types";
 
-type Tab = "inspect" | "batch" | "datasets" | "models" | "recommendations" | "benchmarks" | "history" | "audit" | "system";
+type Tab = "inspect" | "batch" | "history";
 type ArtifactView = "overlay" | "heatmap" | "mask" | "original";
+type CompareMode = "single" | "slider" | "side_by_side";
+
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/bmp,image/tiff,image/webp";
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("inspect");
-  const [apiOk, setApiOk] = useState<boolean | null>(null);
-  const [models, setModels] = useState<ModelItem[]>([]);
-  const [extractors, setExtractors] = useState<ExtractorInfo[]>([]);
-  const [datasets, setDatasets] = useState<DatasetItem[]>([]);
-  const [benchmarks, setBenchmarks] = useState<BenchmarkRunItem[]>([]);
+  const [apiState, setApiState] = useState<"connecting" | "ready" | "setup_needed" | "offline">(
+    "connecting"
+  );
   const [batches, setBatches] = useState<BatchJobItem[]>([]);
   const [inspections, setInspections] = useState<InspectionItem[]>([]);
-  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [activeInspection, setActiveInspection] = useState<InspectionItem | null>(null);
+
+  // Viewer controls
   const [artifactView, setArtifactView] = useState<ArtifactView>("overlay");
+  const [compareMode, setCompareMode] = useState<CompareMode>("single");
+  const [sliderPos, setSliderPos] = useState<number>(50);
   const [viewerZoom, setViewerZoom] = useState<number>(1);
-  const [compareMode, setCompareMode] = useState<boolean>(false);
   const [selectedRegionId, setSelectedRegionId] = useState<number | null>(null);
 
-  // Review state for Investigation
+  // Review form
   const [humanDecision, setHumanDecision] = useState("");
   const [reviewNotes, setReviewNotes] = useState("");
-  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [reviewMsg, setReviewMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [reviewSaving, setReviewSaving] = useState(false);
 
-  // History filter
+  // History controls
   const [historyFilter, setHistoryFilter] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
 
-  // Inspect form state
+  // Inspect form
   const [inspectFile, setInspectFile] = useState<File | null>(null);
-  const [selectedModelId, setSelectedModelId] = useState<string>("");
-  const [overlayOpacity, setOverlayOpacity] = useState<number>(0.45);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [overlayOpacity, setOverlayOpacity] = useState<number>(0.48);
   const [blockOnQualityFail, setBlockOnQualityFail] = useState<boolean>(true);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Train / Draft model form state
-  const [modelName, setModelName] = useState("");
-  const [modelDesc, setModelDesc] = useState("");
-  const [algorithm, setAlgorithm] = useState("padim_lite");
-  const [featureExtractor, setFeatureExtractor] = useState("multiscale_texture_v1");
-  const [imageSize, setImageSize] = useState(256);
-  const [gridSize, setGridSize] = useState(16);
-  const [refFiles, setRefFiles] = useState<FileList | null>(null);
-  const [trainLoading, setTrainLoading] = useState(false);
-  const [trainError, setTrainError] = useState<string | null>(null);
-  const [trainSuccess, setTrainSuccess] = useState<string | null>(null);
-  const [thrDrafts, setThrDrafts] = useState<Record<string, string>>({});
-
-  const refreshAll = async () => {
+  const refreshAll = async (filterOverride?: string) => {
+    const activeFilter = filterOverride !== undefined ? filterOverride : historyFilter;
     try {
-      await api.health();
-      setApiOk(true);
-      const [m, ex, ds, bm, bt, h, hw] = await Promise.all([
-        api.listModels(),
-        api.listExtractors(),
-        api.listDatasets(),
-        api.listBenchmarks(),
+      const health = await api.health();
+      const ready = Boolean((health as { inspection_ready?: boolean }).inspection_ready);
+      setApiState(ready ? "ready" : "setup_needed");
+      const [bt, h] = await Promise.all([
         api.listBatches(),
-        api.listInspections(50, historyFilter || undefined),
-        api.hardware(),
+        api.listInspections(100, activeFilter || undefined),
       ]);
-      setModels(m);
-      setExtractors(ex);
-      setDatasets(ds);
-      setBenchmarks(bm);
       setBatches(bt);
       setInspections(h);
-      setHardware(hw);
-      if (!selectedModelId && m.length > 0) {
-        const active = m.find((x) => x.status === "ready" && x.is_active);
-        const ready = active ?? m.find((x) => x.status === "ready");
-        if (ready) setSelectedModelId(ready.id);
-      }
     } catch {
-      setApiOk(false);
+      setApiState("offline");
     }
   };
 
@@ -98,15 +73,36 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyFilter]);
 
+  // Automatically reconnect if the backend is still booting when the page opens.
   useEffect(() => {
-    if (activeInspection) {
-      setHumanDecision(activeInspection.human_decision || "");
-      setReviewNotes(activeInspection.review_notes || "");
-      setReviewMsg(null);
-      setViewerZoom(1);
-      setSelectedRegionId(null);
+    if (apiState !== "offline" && apiState !== "connecting") return;
+    const timer = window.setInterval(() => {
+      void refreshAll();
+    }, 2000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiState, historyFilter]);
+
+  // Manage local object URL preview for selected image.
+  useEffect(() => {
+    if (!inspectFile) {
+      setPreviewUrl(null);
+      return;
     }
-    // Reset review banner only when switching to a different inspection record.
+    const url = URL.createObjectURL(inspectFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [inspectFile]);
+
+  // Sync review inputs when switching inspections.
+  useEffect(() => {
+    if (!activeInspection) return;
+    setHumanDecision(activeInspection.human_decision || "");
+    setReviewNotes(activeInspection.review_notes || "");
+    setReviewMsg(null);
+    setViewerZoom(1);
+    setSliderPos(50);
+    setSelectedRegionId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeInspection?.id]);
 
@@ -115,16 +111,29 @@ export default function App() {
       const item = await api.getInspection(id);
       setActiveInspection(item);
       setArtifactView(item.artifacts.overlay ? "overlay" : "original");
+      setCompareMode("single");
       setTab("inspect");
     } catch (err) {
       setInspectError(err instanceof Error ? err.message : String(err));
     }
   };
 
+  const handleSelectFile = (file: File | null) => {
+    setInspectFile(file);
+    setInspectError(null);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    const f = e.dataTransfer.files?.[0] ?? null;
+    if (f) handleSelectFile(f);
+  };
+
   const handleInspectSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!inspectFile) {
-      setInspectError("Select a static image to inspect.");
+      setInspectError("Please drop or select an image to inspect.");
       return;
     }
     setInspectError(null);
@@ -132,12 +141,12 @@ export default function App() {
     try {
       const form = new FormData();
       form.append("file", inspectFile);
-      if (selectedModelId) form.append("model_id", selectedModelId);
       form.append("overlay_opacity", String(overlayOpacity));
       form.append("block_on_quality_fail", String(blockOnQualityFail));
       const res = await api.createInspection(form);
       setActiveInspection(res);
       setArtifactView(res.artifacts.overlay ? "overlay" : "original");
+      setCompareMode("single");
       setInspections((prev) => [res, ...prev.filter((i) => i.id !== res.id)]);
     } catch (err) {
       setInspectError(err instanceof Error ? err.message : String(err));
@@ -149,6 +158,8 @@ export default function App() {
   const handleSaveReview = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeInspection) return;
+    setReviewSaving(true);
+    setReviewMsg(null);
     try {
       const updated = await api.saveReview(activeInspection.id, {
         human_decision: humanDecision,
@@ -156,176 +167,92 @@ export default function App() {
       });
       setActiveInspection(updated);
       setInspections((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-      setReviewMsg("Review saved.");
+      setReviewMsg({ kind: "ok", text: "Operator review saved." });
     } catch (err) {
-      setReviewMsg(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleTrainSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!modelName.trim()) {
-      setTrainError("Enter a model name.");
-      return;
-    }
-    if (!refFiles || refFiles.length === 0) {
-      setTrainError("Upload normal reference images to fit, or use Register Draft.");
-      return;
-    }
-    setTrainError(null);
-    setTrainSuccess(null);
-    setTrainLoading(true);
-    try {
-      const form = new FormData();
-      form.append("name", modelName.trim());
-      form.append("description", modelDesc.trim());
-      form.append("algorithm", algorithm);
-      form.append("feature_extractor", featureExtractor);
-      form.append("image_size", String(imageSize));
-      form.append("grid_size", String(gridSize));
-      Array.from(refFiles).forEach((f) => form.append("files", f));
-      const created = await api.trainModel(form);
-      setModels((prev) => [created, ...prev]);
-      setSelectedModelId(created.id);
-      setTrainSuccess(
-        `Model "${created.name}" ready (${created.reference_count} refs, threshold ${created.threshold.toFixed(3)}).`
-      );
-      setModelName("");
-      setModelDesc("");
-      setRefFiles(null);
-      await refreshAll();
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
+      setReviewMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setTrainLoading(false);
+      setReviewSaving(false);
     }
   };
 
-  const handleCreateDraft = async () => {
-    if (!modelName.trim()) {
-      setTrainError("Enter a model name to register a draft.");
-      return;
+  const verdictInfo = (item: InspectionItem) => {
+    if (item.abstained || item.reliability_state === "unusable_image") {
+      return {
+        tone: "verdict-warn",
+        badge: "badge-warn",
+        label: "UNUSABLE IMAGE",
+        title: "Image Could Not Be Inspected",
+        desc:
+          item.abstention_reason ||
+          "Image quality checks failed (blur, exposure, or contrast). Capture a clearer photo.",
+      };
     }
-    setTrainError(null);
-    setTrainSuccess(null);
-    setTrainLoading(true);
-    try {
-      const created = await api.createDraftModel({
-        name: modelName.trim(),
-        description: modelDesc.trim(),
-        algorithm,
-        feature_extractor: featureExtractor,
-        image_size: imageSize,
-        grid_size: gridSize,
-      });
-      setModels((prev) => [created, ...prev]);
-      setTrainSuccess(`Draft model "${created.name}" registered (status: untrained).`);
-      setModelName("");
-      setModelDesc("");
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setTrainLoading(false);
+    if (item.reliability_state === "uncertain") {
+      return {
+        tone: "verdict-warn",
+        badge: "badge-warn",
+        label: "REVIEW NEEDED",
+        title: "Inconclusive — Manual Review Recommended",
+        desc: "Result falls near the decision boundary or triggered a quality warning.",
+      };
     }
+    if (item.anomaly_detected || item.reliability_state === "anomalous") {
+      return {
+        tone: "verdict-anomaly",
+        badge: "badge-anomaly",
+        label: "DEFECT DETECTED",
+        title: "Surface Anomaly Detected",
+        desc: `${item.region_count} localized region${item.region_count === 1 ? "" : "s"} covering ${(
+          item.anomalous_area_ratio * 100
+        ).toFixed(2)}% of the image.`,
+      };
+    }
+    return {
+      tone: "verdict-normal",
+      badge: "badge-normal",
+      label: "PASS",
+      title: "No Defect Detected",
+      desc: "Image passed quality checks and matches the normal reference baseline.",
+    };
   };
 
-  const handleActivateModel = async (id: string) => {
-    setTrainError(null);
-    try {
-      await api.activateModel(id);
-      setSelectedModelId(id);
-      await refreshAll();
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    }
+  const renderBadge = (item: InspectionItem) => {
+    const v = verdictInfo(item);
+    return <span className={`badge ${v.badge}`}>{v.label}</span>;
   };
 
-  const handleDeactivateModel = async (id: string) => {
-    setTrainError(null);
-    try {
-      await api.deactivateModel(id);
-      await refreshAll();
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    }
-  };
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return inspections;
+    return inspections.filter((i) => i.original_filename.toLowerCase().includes(q));
+  }, [inspections, historySearch]);
 
-  const handleVerifyModel = async (id: string) => {
-    setTrainError(null);
-    setTrainSuccess(null);
-    try {
-      const res = await api.verifyModel(id);
-      if (res.integrity_ok) {
-        setTrainSuccess(`Model "${res.name}" SHA-256 verified (${res.actual_sha256.slice(0, 12)}…).`);
-      } else {
-        setTrainError(`Model "${res.name}" integrity check FAILED: ${res.reason}`);
-      }
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    }
-  };
+  const historyStats = useMemo(() => {
+    const total = inspections.length;
+    const defects = inspections.filter(
+      (i) => i.anomaly_detected && i.reliability_state !== "unusable_image"
+    ).length;
+    const passed = inspections.filter((i) => i.reliability_state === "normal").length;
+    const review = inspections.filter(
+      (i) => i.review_required || i.reliability_state === "uncertain"
+    ).length;
+    return { total, defects, passed, review };
+  }, [inspections]);
 
-  const handleThresholdSave = async (id: string) => {
-    const val = Number(thrDrafts[id]);
-    if (Number.isNaN(val) || val <= 0) {
-      setTrainError("Threshold must be a positive number.");
-      return;
-    }
-    setTrainError(null);
-    try {
-      await api.updateThreshold(id, val);
-      setTrainSuccess(`Updated threshold to ${val.toFixed(3)} (uncalibrated).`);
-      await refreshAll();
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleDeleteModel = async (id: string) => {
-    try {
-      await api.deleteModel(id);
-      setModels((prev) => prev.filter((m) => m.id !== id));
-      if (selectedModelId === id) setSelectedModelId("");
-    } catch (err) {
-      setTrainError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleUnload = async () => {
-    await api.unloadModel();
-    await refreshAll();
-  };
-
-  const renderReliabilityBadge = (item: InspectionItem) => {
-    const rs = item.reliability_state;
-    if (rs === "unusable_image" || item.abstained)
-      return <span className="badge badge-warn">UNUSABLE IMAGE</span>;
-    if (rs === "processing_failed")
-      return <span className="badge badge-anomaly">PROCESSING FAILED</span>;
-    if (rs === "uncertain") return <span className="badge badge-warn">UNCERTAIN</span>;
-    if (rs === "anomalous" || item.anomaly_detected)
-      return <span className="badge badge-anomaly">ANOMALOUS</span>;
-    if (item.status === "quality_only")
-      return <span className="badge badge-info">QUALITY ONLY</span>;
-    return <span className="badge badge-normal">NORMAL</span>;
-  };
-
-  const readyModels = models.filter((m) => m.status === "ready");
   const currentArtifactUrl = activeInspection
     ? activeInspection.artifacts[artifactView] || activeInspection.artifacts.original
     : null;
 
-  const navItems: Array<{ id: Tab; label: string }> = [
-    { id: "inspect", label: "Inspect" },
-    { id: "batch", label: "Batch" },
-    { id: "datasets", label: "Datasets" },
-    { id: "models", label: "Models" },
-    { id: "recommendations", label: "Recommendations" },
-    { id: "audit", label: "Audit" },
-    { id: "benchmarks", label: "Benchmarks" },
-    { id: "history", label: "History" },
-    { id: "system", label: "System" },
-  ];
+  const originalUrl = activeInspection?.artifacts.original || null;
+
+  const statusMeta =
+    apiState === "ready"
+      ? { cls: "ok", text: "SYSTEM READY" }
+      : apiState === "setup_needed"
+      ? { cls: "warn", text: "BASELINE PENDING" }
+      : apiState === "connecting"
+      ? { cls: "", text: "CONNECTING..." }
+      : { cls: "err", text: "OFFLINE" };
 
   return (
     <div className="app-shell">
@@ -334,11 +261,18 @@ export default function App() {
           <div className="brand-mark">AE</div>
           <div>
             <div className="brand-title">AEGIS — Spatial Intelligence</div>
-            <div className="brand-sub">Static-Image Industrial Anomaly Inspection</div>
+            <div className="brand-sub">Automated Visual Defect Inspection</div>
           </div>
         </div>
+
         <nav className="nav-tabs" aria-label="Primary navigation">
-          {navItems.map((n) => (
+          {(
+            [
+              { id: "inspect", label: "Inspect" },
+              { id: "batch", label: "Batch" },
+              { id: "history", label: "History" },
+            ] as const
+          ).map((n) => (
             <button
               key={n.id}
               data-testid={`nav-${n.id}`}
@@ -349,71 +283,121 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <div
-          data-testid="api-status"
-          className={`status-pill ${apiOk === true ? "ok" : apiOk === false ? "err" : ""}`}
-        >
-          {apiOk === true ? "API ONLINE" : apiOk === false ? "API OFFLINE" : "CONNECTING..."}
+
+        <div data-testid="api-status" className={`status-pill ${statusMeta.cls}`}>
+          <span className="status-dot" />
+          {statusMeta.text}
         </div>
       </header>
 
       <main className="main">
-        {apiOk === false && (
+        {apiState === "offline" && (
           <div className="banner banner-err">
-            Backend API is unreachable at <code>/api/v1</code>. Start the FastAPI server with{" "}
-            <code>.\scripts\start_dev.ps1</code> and click Refresh.
+            <span>Unable to reach the inspection engine. Retrying automatically...</span>
+            <button className="btn btn-sm" onClick={() => void refreshAll()}>
+              Retry Now
+            </button>
+          </div>
+        )}
+
+        {apiState === "setup_needed" && (
+          <div className="banner banner-warn">
+            <span>
+              Inspection baseline is not loaded yet. Quality checks still run, and anomaly scoring
+              will activate automatically once setup finishes.
+            </span>
           </div>
         )}
 
         {tab === "inspect" && (
-          <div className="grid-2">
+          <div className="inspect-layout">
             <section className="card">
-              <h2 className="card-title">Run Inspection</h2>
+              <h2 className="card-title">Inspect Image</h2>
+              <p className="card-sub">
+                Drop a static photo to detect and highlight surface defects automatically.
+              </p>
+
               {inspectError && (
                 <div className="banner banner-err" data-testid="inspect-error">
                   {inspectError}
                 </div>
               )}
+
               <form onSubmit={handleInspectSubmit}>
-                <div className="field">
-                  <label htmlFor="inspect-file">Static Image (JPEG / PNG / BMP / TIFF / WebP)</label>
+                <div
+                  className={`dropzone ${dragging ? "dragging" : ""}`}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={handleDrop}
+                >
                   <input
+                    ref={fileInputRef}
                     id="inspect-file"
-                    className="input"
                     type="file"
-                    accept="image/jpeg,image/png,image/bmp,image/tiff,image/webp"
-                    onChange={(e) => setInspectFile(e.target.files?.[0] ?? null)}
+                    accept={IMAGE_ACCEPT}
+                    style={{ display: "none" }}
+                    onChange={(e) => handleSelectFile(e.target.files?.[0] ?? null)}
                   />
+                  {previewUrl ? (
+                    <img src={previewUrl} alt="Selected preview" className="dropzone-preview" />
+                  ) : (
+                    <>
+                      <div className="dropzone-icon" aria-hidden="true">
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <rect x="3" y="3" width="18" height="18" rx="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                      </div>
+                      <div className="dropzone-title">Drop image here or click to upload</div>
+                      <div className="dropzone-hint">JPEG, PNG, BMP, TIFF, WebP · up to 25 MB</div>
+                    </>
+                  )}
                 </div>
 
-                <div className="field">
-                  <label htmlFor="inspect-model">Reference Model</label>
-                  <select
-                    id="inspect-model"
-                    className="select"
-                    value={selectedModelId}
-                    onChange={(e) => setSelectedModelId(e.target.value)}
-                  >
-                    <option value="">Quality-Only Check (no model)</option>
-                    {readyModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.is_active ? "★ " : ""}
-                        {m.name} ({m.algorithm}, {m.feature_extractor})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {inspectFile && (
+                  <div className="file-chip">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="file-chip-name">{inspectFile.name}</div>
+                      <div className="file-chip-meta">{formatBytes(inspectFile.size)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => {
+                        handleSelectFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
 
                 <div className="field">
-                  <label htmlFor="inspect-opacity">
-                    Overlay Opacity: {Math.round(overlayOpacity * 100)}%
-                  </label>
+                  <div className="field-label-row">
+                    <label htmlFor="inspect-opacity">Heatmap Overlay Strength</label>
+                    <span className="mono muted" style={{ fontSize: 12 }}>
+                      {Math.round(overlayOpacity * 100)}%
+                    </span>
+                  </div>
                   <input
                     id="inspect-opacity"
-                    style={{ width: "100%" }}
+                    className="range-input"
                     type="range"
-                    min="0.1"
-                    max="0.9"
+                    min="0.15"
+                    max="0.85"
                     step="0.05"
                     value={overlayOpacity}
                     onChange={(e) => setOverlayOpacity(Number(e.target.value))}
@@ -426,171 +410,143 @@ export default function App() {
                     checked={blockOnQualityFail}
                     onChange={(e) => setBlockOnQualityFail(e.target.checked)}
                   />
-                  Abstain if image fails quality gate
+                  Automatically flag blurry or poorly lit images
                 </label>
 
                 <button
                   className="btn btn-primary"
                   type="submit"
-                  disabled={inspectLoading}
+                  disabled={inspectLoading || !inspectFile || apiState === "offline"}
                   data-testid="inspect-submit"
                 >
-                  {inspectLoading ? "Analyzing..." : "Inspect Image"}
+                  {inspectLoading ? (
+                    <>
+                      <span className="spinner" /> Analyzing Image...
+                    </>
+                  ) : (
+                    "Inspect Image"
+                  )}
                 </button>
               </form>
-
-              {readyModels.length === 0 && (
-                <div className="banner banner-warn" style={{ marginTop: 14 }}>
-                  No ready reference models yet. Open the <strong>Models</strong> tab to fit a{" "}
-                  <code>padim_lite</code> or <code>patchcore_lite</code> baseline on normal images.
-                </div>
-              )}
             </section>
 
             <section className="stack">
               {!activeInspection ? (
-                <div className="card empty-state">
-                  Upload a static image to run quality gating, anomaly scoring, reliability
-                  assessment, and spatial localisation.
+                <div className="card empty-state" style={{ minHeight: 420, justifyContent: "center" }}>
+                  <div className="empty-icon" aria-hidden="true">
+                    <svg
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    >
+                      <circle cx="11" cy="11" r="8" />
+                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>
+                    Ready to Inspect
+                  </div>
+                  <div style={{ maxWidth: 380, fontSize: 13 }}>
+                    Upload a static image on the left to run automated quality gating, anomaly
+                    detection, and visual defect localisation.
+                  </div>
                 </div>
               ) : (
                 <>
                   <div className="card" data-testid="inspection-result">
-                    <div className="row-between" style={{ marginBottom: 14 }}>
-                      <div className="row-actions">
-                        {renderReliabilityBadge(activeInspection)}
-                        <strong>{activeInspection.original_filename}</strong>
-                        {activeInspection.review_required && (
-                          <span className="badge badge-warn">HUMAN REVIEW REQUIRED</span>
-                        )}
-                      </div>
-                      <div className="row-actions">
-                        {activeInspection.artifacts.report && (
-                          <a
-                            className="btn btn-sm"
-                            href={activeInspection.artifacts.report}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            JSON Report
-                          </a>
-                        )}
-                        <a
-                          className="btn btn-sm"
-                          href={api.inspectionExportUrl(activeInspection.id, "csv")}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Regions CSV
-                        </a>
-                        <a
-                          className="btn btn-sm"
-                          href={api.inspectionExportUrl(activeInspection.id, "bundle")}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Evidence ZIP
-                        </a>
-                      </div>
-                    </div>
+                    {(() => {
+                      const v = verdictInfo(activeInspection);
+                      return (
+                        <div className={`verdict-card ${v.tone}`}>
+                          <div>
+                            <div className="row-actions" style={{ marginBottom: 4 }}>
+                              <span className={`badge ${v.badge}`}>{v.label}</span>
+                              <span className="muted" style={{ fontSize: 12.5 }}>
+                                {activeInspection.original_filename}
+                              </span>
+                            </div>
+                            <div className="verdict-title">{v.title}</div>
+                            <div className="verdict-desc">{v.desc}</div>
+                          </div>
 
-                    <div
-                      style={{
-                        fontSize: 11.5,
-                        color: "var(--muted)",
-                        marginBottom: 12,
-                        fontFamily: "var(--mono)",
-                      }}
-                    >
-                      ID: {activeInspection.id} · Model:{" "}
-                      {String(activeInspection.provenance.model_name || "quality-only")} · Extractor:{" "}
-                      {String(activeInspection.provenance.feature_extractor || "none")} (
-                      {String(activeInspection.provenance.extractor_device || "cpu")})
-                    </div>
-
-                    {activeInspection.abstained && (
-                      <div className="banner banner-warn">
-                        <strong>Abstained:</strong> {activeInspection.abstention_reason}
-                      </div>
-                    )}
-
-                    <div
-                      className="row-actions"
-                      style={{ marginBottom: 12, flexWrap: "wrap" }}
-                      data-testid="novelty-panel"
-                    >
-                      {activeInspection.novelty_status === "warning" ? (
-                        <span
-                          className="badge badge-warn"
-                          title="Secondary experimental signal — does not alter primary decision."
-                        >
-                          EXPERIMENTAL NOVELTY WARNING
-                        </span>
-                      ) : activeInspection.novelty_status === "error" ? (
-                        <span className="badge badge-anomaly">NOVELTY CHECK ERROR</span>
-                      ) : activeInspection.novelty_status === "normal_range" ? (
-                        <span className="badge badge-info">NOVELTY: NORMAL RANGE (EXP.)</span>
-                      ) : (
-                        <span className="badge" style={{ opacity: 0.75 }}>
-                          NOVELTY: UNAVAILABLE
-                        </span>
-                      )}
-                      {activeInspection.primary_novelty_disagreement && (
-                        <span className="badge badge-warn">MODEL DISAGREEMENT</span>
-                      )}
-                      {activeInspection.novelty_score !== null &&
-                        activeInspection.novelty_score !== undefined && (
-                          <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                            Ratio: {activeInspection.novelty_score.toFixed(3)} / Thr:{" "}
-                            {activeInspection.novelty_threshold !== null &&
-                            activeInspection.novelty_threshold !== undefined
-                              ? activeInspection.novelty_threshold.toFixed(3)
-                              : "—"}{" "}
-                            (distance ratio, not probability)
-                          </span>
-                        )}
-                      {activeInspection.novelty_warning_reason && (
-                        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                          {activeInspection.novelty_warning_reason}
-                        </span>
-                      )}
-                    </div>
+                          <div className="row-actions">
+                            <a
+                              className="btn btn-sm"
+                              href={api.inspectionExportUrl(activeInspection.id, "bundle")}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Evidence ZIP
+                            </a>
+                            <a
+                              className="btn btn-sm"
+                              href={api.inspectionExportUrl(activeInspection.id, "csv")}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              CSV
+                            </a>
+                            {activeInspection.artifacts.report && (
+                              <a
+                                className="btn btn-sm"
+                                href={activeInspection.artifacts.report}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                JSON
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <div className="kpi-grid">
                       <div className="kpi">
-                        <div className="kpi-label">Raw Score (Uncal.)</div>
-                        <div className="kpi-val" data-testid="anomaly-score">
-                          {activeInspection.anomaly_score !== null
-                            ? activeInspection.anomaly_score.toFixed(3)
-                            : "—"}
-                        </div>
-                      </div>
-                      <div className="kpi">
-                        <div className="kpi-label">Threshold</div>
-                        <div className="kpi-val">
-                          {activeInspection.threshold_used !== null
-                            ? activeInspection.threshold_used.toFixed(3)
-                            : "—"}
-                        </div>
-                      </div>
-                      <div className="kpi">
-                        <div className="kpi-label">Reliability State</div>
-                        <div className="kpi-val" style={{ fontSize: 13 }}>
-                          {activeInspection.reliability_state}
-                        </div>
-                      </div>
-                      <div className="kpi">
-                        <div className="kpi-label">Regions</div>
+                        <div className="kpi-label">Defect Regions</div>
                         <div className="kpi-val">{activeInspection.region_count}</div>
                       </div>
                       <div className="kpi">
-                        <div className="kpi-label">Anomalous Area</div>
+                        <div className="kpi-label">Affected Area</div>
                         <div className="kpi-val">
                           {(activeInspection.anomalous_area_ratio * 100).toFixed(2)}%
                         </div>
                       </div>
                       <div className="kpi">
-                        <div className="kpi-label">Latency</div>
+                        <div className="kpi-label">Anomaly Index</div>
+                        <div className="kpi-val" data-testid="anomaly-score">
+                          {activeInspection.anomaly_score !== null
+                            ? activeInspection.anomaly_score.toFixed(3)
+                            : "—"}
+                        </div>
+                        <div className="kpi-sub">
+                          Threshold:{" "}
+                          {activeInspection.threshold_used !== null
+                            ? activeInspection.threshold_used.toFixed(3)
+                            : "—"}{" "}
+                          (raw distance)
+                        </div>
+                      </div>
+                      <div className="kpi">
+                        <div className="kpi-label">Quality Check</div>
+                        <div
+                          className="kpi-val"
+                          style={{
+                            fontSize: 15,
+                            color: activeInspection.quality_passed ? "var(--green)" : "var(--amber)",
+                          }}
+                        >
+                          {activeInspection.quality_passed ? "PASSED" : "FAILED"}
+                        </div>
+                        <div className="kpi-sub">
+                          {activeInspection.width} × {activeInspection.height} px
+                        </div>
+                      </div>
+                      <div className="kpi">
+                        <div className="kpi-label">Process Time</div>
                         <div className="kpi-val">
                           {activeInspection.inference_ms !== null
                             ? `${activeInspection.inference_ms.toFixed(0)} ms`
@@ -599,207 +555,236 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="row-between" style={{ marginBottom: 10 }}>
-                      <div className="viewer-tabs" style={{ marginBottom: 0 }}>
-                        {(["overlay", "heatmap", "mask", "original"] as ArtifactView[]).map((v) => (
+                    <div className="viewer-toolbar">
+                      <div className="segmented" role="tablist" aria-label="Image overlay view">
+                        {(
+                          [
+                            { id: "overlay", label: "Overlay" },
+                            { id: "heatmap", label: "Heatmap" },
+                            { id: "mask", label: "Mask" },
+                            { id: "original", label: "Original" },
+                          ] as const
+                        ).map((v) => (
                           <button
-                            key={v}
-                            className={`nav-btn ${artifactView === v ? "active" : ""}`}
-                            disabled={!activeInspection.artifacts[v]}
-                            onClick={() => setArtifactView(v)}
+                            key={v.id}
+                            className={`nav-btn ${artifactView === v.id ? "active" : ""}`}
+                            style={{ padding: "5px 12px", fontSize: 12 }}
+                            disabled={!activeInspection.artifacts[v.id]}
+                            onClick={() => {
+                              setArtifactView(v.id);
+                              if (v.id === "original") setCompareMode("single");
+                            }}
                           >
-                            {v.charAt(0).toUpperCase() + v.slice(1)}
+                            {v.label}
                           </button>
                         ))}
                       </div>
+
                       <div className="row-actions">
-                        <button
-                          className={`btn btn-sm ${compareMode ? "active" : ""}`}
-                          type="button"
-                          onClick={() => setCompareMode((c) => !c)}
-                          disabled={!activeInspection.artifacts.original || artifactView === "original"}
-                        >
-                          {compareMode ? "Single View" : "Compare Original"}
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={() => setViewerZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
-                          disabled={viewerZoom <= 1}
-                        >
-                          -
-                        </button>
-                        <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
-                          {viewerZoom.toFixed(1)}x
-                        </span>
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={() => setViewerZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
-                          disabled={viewerZoom >= 3}
-                        >
-                          +
-                        </button>
-                        {viewerZoom > 1 && (
-                          <button className="btn btn-sm" type="button" onClick={() => setViewerZoom(1)}>
-                            Reset
+                        <div className="segmented">
+                          <button
+                            type="button"
+                            className={`nav-btn ${compareMode === "single" ? "active" : ""}`}
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            onClick={() => setCompareMode("single")}
+                          >
+                            Single
                           </button>
+                          <button
+                            type="button"
+                            className={`nav-btn ${compareMode === "slider" ? "active" : ""}`}
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            disabled={!originalUrl || artifactView === "original"}
+                            onClick={() => setCompareMode("slider")}
+                          >
+                            Slider
+                          </button>
+                          <button
+                            type="button"
+                            className={`nav-btn ${compareMode === "side_by_side" ? "active" : ""}`}
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            disabled={!originalUrl || artifactView === "original"}
+                            onClick={() => setCompareMode("side_by_side")}
+                          >
+                            Split
+                          </button>
+                        </div>
+
+                        {compareMode === "single" && (
+                          <div className="row-actions" style={{ gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setViewerZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+                              disabled={viewerZoom <= 1}
+                            >
+                              −
+                            </button>
+                            <span className="mono muted" style={{ fontSize: 11.5, minWidth: 34, textAlign: "center" }}>
+                              {viewerZoom.toFixed(1)}×
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setViewerZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
+                              disabled={viewerZoom >= 3}
+                            >
+                              +
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
 
-                    {compareMode && activeInspection.artifacts.original && artifactView !== "original" ? (
-                      <div className="grid-2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                        <div className="viewer-box" style={{ overflow: "auto" }}>
-                          <img
-                            src={activeInspection.artifacts.original}
-                            alt="original comparison"
-                            style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
-                          />
+                    {compareMode === "slider" && originalUrl && currentArtifactUrl ? (
+                      <div className="slider-wrap">
+                        <img src={originalUrl} alt="Original" className="slider-base" />
+                        <img
+                          src={currentArtifactUrl}
+                          alt={artifactView}
+                          className="slider-overlay"
+                          style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+                        />
+                        <div className="slider-divider" style={{ left: `${sliderPos}%` }} />
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={sliderPos}
+                          aria-label="Compare original and overlay"
+                          className="slider-control"
+                          onChange={(e) => setSliderPos(Number(e.target.value))}
+                        />
+                      </div>
+                    ) : compareMode === "side_by_side" && originalUrl && currentArtifactUrl ? (
+                      <div className="compare-grid">
+                        <div>
+                          <div className="compare-pane-label">Original Image</div>
+                          <div className="viewer-frame" style={{ minHeight: 280 }}>
+                            <img src={originalUrl} alt="Original" />
+                          </div>
                         </div>
-                        <div className="viewer-box" style={{ overflow: "auto" }}>
-                          {currentArtifactUrl && (
-                            <img
-                              src={currentArtifactUrl}
-                              alt={artifactView}
-                              style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
-                            />
-                          )}
+                        <div>
+                          <div className="compare-pane-label">{artifactView} View</div>
+                          <div className="viewer-frame" style={{ minHeight: 280 }}>
+                            <img src={currentArtifactUrl} alt={artifactView} />
+                          </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="viewer-box" style={{ overflow: "auto" }}>
+                      <div className="viewer-frame">
                         {currentArtifactUrl ? (
                           <img
                             src={currentArtifactUrl}
-                            alt={artifactView}
-                            style={{ transform: `scale(${viewerZoom})`, transformOrigin: "top left" }}
+                            alt={`Inspection ${artifactView}`}
+                            style={{ width: viewerZoom > 1 ? `${viewerZoom * 100}%` : undefined }}
                           />
                         ) : (
-                          <span style={{ color: "var(--muted)" }}>Artifact unavailable.</span>
+                          <div className="muted">No image preview available.</div>
                         )}
                       </div>
                     )}
 
-                    {!activeInspection.score_is_calibrated &&
-                      activeInspection.anomaly_score !== null && (
-                        <div className="disclaimer">
-                          <strong>Uncalibrated Distance Score:</strong> This is NOT a confidence
-                          percentage or calibrated defect probability. Scores measure distance from
-                          the fitted normal reference set and do not establish physical root cause.
+                    {activeInspection.regions.length > 0 && (
+                      <div style={{ marginTop: 18 }}>
+                        <h3 className="card-title" style={{ fontSize: 14, marginBottom: 8 }}>
+                          Localized Defect Regions ({activeInspection.regions.length})
+                        </h3>
+                        <div className="table-wrap">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>#</th>
+                                <th>Location (x, y)</th>
+                                <th>Size (w × h)</th>
+                                <th>Area</th>
+                                <th>Peak Score</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activeInspection.regions.map((reg) => (
+                                <tr
+                                  key={reg.region_id}
+                                  className={
+                                    selectedRegionId === reg.region_id ? "row-selected" : undefined
+                                  }
+                                  style={{ cursor: "pointer" }}
+                                  onClick={() =>
+                                    setSelectedRegionId((prev) =>
+                                      prev === reg.region_id ? null : reg.region_id
+                                    )
+                                  }
+                                >
+                                  <td className="mono">{reg.region_id}</td>
+                                  <td className="mono">
+                                    ({reg.x}, {reg.y})
+                                  </td>
+                                  <td className="mono">
+                                    {reg.width} × {reg.height} px
+                                  </td>
+                                  <td className="mono">{reg.area_px} px²</td>
+                                  <td className="mono">{reg.peak_score.toFixed(3)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
-                      )}
+                      </div>
+                    )}
                   </div>
 
-                  {activeInspection.regions.length > 0 && (
-                    <div className="card">
-                      <h3 className="card-title">
-                        Detected Regions ({activeInspection.regions.length})
-                      </h3>
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>ID</th>
-                              <th>BBox (x, y, w, h)</th>
-                              <th>Area (px)</th>
-                              <th>Relative %</th>
-                              <th>Peak Score</th>
-                              <th>Mean Score</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {activeInspection.regions.map((r) => (
-                              <tr
-                                key={r.region_id}
-                                onClick={() =>
-                                  setSelectedRegionId((prev) =>
-                                    prev === r.region_id ? null : r.region_id
-                                  )
-                                }
-                                style={{
-                                  cursor: "pointer",
-                                  background:
-                                    selectedRegionId === r.region_id
-                                      ? "rgba(34,211,238,0.12)"
-                                      : undefined,
-                                }}
-                              >
-                                <td className="mono">R{r.region_id}</td>
-                                <td className="mono">
-                                  ({r.x}, {r.y}, {r.width}, {r.height})
-                                </td>
-                                <td className="mono">{r.area_px}</td>
-                                <td className="mono">{(r.relative_area * 100).toFixed(3)}%</td>
-                                <td className="mono">{r.peak_score.toFixed(3)}</td>
-                                <td className="mono">{r.mean_score.toFixed(3)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                  <div className="card card-tight">
+                    <h3 className="card-title" style={{ fontSize: 14, marginBottom: 10 }}>
+                      Operator Review
+                    </h3>
+                    {reviewMsg && (
+                      <div
+                        className={`banner ${reviewMsg.kind === "ok" ? "banner-ok" : "banner-err"}`}
+                        style={{ marginBottom: 12 }}
+                      >
+                        {reviewMsg.text}
                       </div>
-                    </div>
-                  )}
-
-                  <div className="card">
-                    <h3 className="card-title">Human Investigation Review</h3>
-                    {reviewMsg && <div className="banner banner-ok">{reviewMsg}</div>}
-                    <form onSubmit={handleSaveReview}>
-                      <div className="grid-2" style={{ gridTemplateColumns: "220px 1fr", gap: 10 }}>
-                        <div className="field">
-                          <label htmlFor="review-decision">Decision</label>
-                          <select
-                            id="review-decision"
-                            className="select"
-                            value={humanDecision}
-                            onChange={(e) => setHumanDecision(e.target.value)}
-                          >
-                            <option value="">Pending review</option>
-                            <option value="approved_normal">Approved Normal</option>
-                            <option value="confirmed_anomaly">Confirmed Anomaly</option>
-                            <option value="needs_reimage">Needs Re-image</option>
-                          </select>
-                        </div>
-                        <div className="field">
-                          <label htmlFor="review-notes">Investigation Notes</label>
-                          <input
-                            id="review-notes"
-                            className="input"
-                            value={reviewNotes}
-                            onChange={(e) => setReviewNotes(e.target.value)}
-                            placeholder="Record visual verification notes..."
-                          />
-                        </div>
+                    )}
+                    <form onSubmit={handleSaveReview} className="review-grid">
+                      <div>
+                        <label
+                          htmlFor="review-decision"
+                          style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--text-soft)" }}
+                        >
+                          Decision
+                        </label>
+                        <select
+                          id="review-decision"
+                          className="select"
+                          value={humanDecision}
+                          onChange={(e) => setHumanDecision(e.target.value)}
+                        >
+                          <option value="">Not reviewed yet</option>
+                          <option value="confirmed_anomaly">Confirmed Defect</option>
+                          <option value="false_positive">False Alarm (Normal)</option>
+                          <option value="approved_normal">Approved Normal</option>
+                          <option value="needs_escalation">Needs Escalation</option>
+                        </select>
                       </div>
-                      <button className="btn btn-sm" type="submit">
-                        Save Review Decision
+                      <div>
+                        <label
+                          htmlFor="review-notes"
+                          style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--text-soft)" }}
+                        >
+                          Notes
+                        </label>
+                        <input
+                          id="review-notes"
+                          className="input"
+                          value={reviewNotes}
+                          onChange={(e) => setReviewNotes(e.target.value)}
+                          placeholder="Optional observation or lot note..."
+                        />
+                      </div>
+                      <button className="btn" type="submit" disabled={reviewSaving}>
+                        {reviewSaving ? "Saving..." : "Save Review"}
                       </button>
                     </form>
-                  </div>
-
-                  <div className="card">
-                    <h3 className="card-title">Image Quality Measurements</h3>
-                    <div className="kpi-grid">
-                      {Object.entries(activeInspection.quality.metrics || {}).map(([k, v]) => (
-                        <div className="kpi" key={k}>
-                          <div className="kpi-label">{k.replace(/_/g, " ")}</div>
-                          <div className="kpi-val" style={{ fontSize: 15 }}>
-                            {typeof v === "number" ? v.toFixed(2) : String(v)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    {activeInspection.quality.warnings.length > 0 && (
-                      <div className="banner banner-warn">
-                        <strong>Warnings:</strong> {activeInspection.quality.warnings.join(" | ")}
-                      </div>
-                    )}
-                    {activeInspection.quality.recommendations.length > 0 && (
-                      <div className="banner">
-                        <strong>Recommendations:</strong>{" "}
-                        {activeInspection.quality.recommendations.join(" | ")}
-                      </div>
-                    )}
                   </div>
                 </>
               )}
@@ -810,443 +795,136 @@ export default function App() {
         {tab === "batch" && (
           <BatchTab
             batches={batches}
-            readyModels={readyModels}
-            defaultModelId={selectedModelId}
-            onRefresh={refreshAll}
+            systemReady={apiState !== "offline"}
+            onRefresh={() => refreshAll()}
             onOpenInspection={openInspectionById}
           />
         )}
 
-        {tab === "datasets" && <DatasetsTab datasets={datasets} onRefresh={refreshAll} />}
-        {tab === "recommendations" && (
-          <RecommendationsTab
-            apiBase={API_BASE}
-            datasets={datasets}
-            extractors={extractors}
-            onRefreshModels={refreshAll}
-          />
-        )}
+        {tab === "history" && (
+          <div className="stack">
+            <div className="kpi-grid">
+              <div className="kpi">
+                <div className="kpi-label">Total Inspections</div>
+                <div className="kpi-val">{historyStats.total}</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">Passed</div>
+                <div className="kpi-val" style={{ color: "var(--green)" }}>
+                  {historyStats.passed}
+                </div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">Defects Flagged</div>
+                <div className="kpi-val" style={{ color: "var(--red)" }}>
+                  {historyStats.defects}
+                </div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">Review / Unusable</div>
+                <div className="kpi-val" style={{ color: "var(--amber)" }}>
+                  {historyStats.review}
+                </div>
+              </div>
+            </div>
 
-        {tab === "audit" && <AuditTab />}
+            <div className="card">
+              <div className="filter-bar">
+                <div className="pill-row">
+                  {(
+                    [
+                      { id: "", label: "All" },
+                      { id: "anomalous", label: "Defects" },
+                      { id: "normal", label: "Passed" },
+                      { id: "uncertain", label: "Review Needed" },
+                      { id: "unusable_image", label: "Unusable" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id || "all"}
+                      className={`btn btn-sm ${historyFilter === f.id ? "btn-active" : ""}`}
+                      onClick={() => setHistoryFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
 
-        {tab === "benchmarks" && (
-          <BenchmarksTab
-            benchmarks={benchmarks}
-            readyModels={readyModels}
-            datasets={datasets}
-            onRefresh={refreshAll}
-          />
-        )}
-
-        {tab === "models" && (
-          <div className="grid-2">
-            <section className="card">
-              <h2 className="card-title">Create / Fit Reference Model</h2>
-              {trainError && <div className="banner banner-err">{trainError}</div>}
-              {trainSuccess && <div className="banner banner-ok">{trainSuccess}</div>}
-              <form onSubmit={handleTrainSubmit}>
-                <div className="field">
-                  <label htmlFor="model-name">Model Name</label>
+                <div className="row-actions">
                   <input
-                    id="model-name"
                     className="input"
-                    value={modelName}
-                    onChange={(e) => setModelName(e.target.value)}
-                    placeholder="e.g. Brushed Steel Surface v1"
+                    style={{ width: 220, padding: "6px 11px" }}
+                    placeholder="Search filename..."
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
                   />
-                </div>
-                <div className="field">
-                  <label htmlFor="model-desc">Description</label>
-                  <input
-                    id="model-desc"
-                    className="input"
-                    value={modelDesc}
-                    onChange={(e) => setModelDesc(e.target.value)}
-                    placeholder="Optional inspection notes"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="model-algo">Algorithm</label>
-                  <select
-                    id="model-algo"
-                    className="select"
-                    value={algorithm}
-                    onChange={(e) => setAlgorithm(e.target.value)}
-                  >
-                    <option value="padim_lite">PaDiM-lite (Mahalanobis Gaussian, ≥2 refs)</option>
-                    <option value="patchcore_lite">PatchCore-lite (Memory Bank k-NN, ≥1 ref)</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="model-ext">Feature Extractor</label>
-                  <select
-                    id="model-ext"
-                    className="select"
-                    value={featureExtractor}
-                    onChange={(e) => setFeatureExtractor(e.target.value)}
-                  >
-                    {extractors.length === 0 && (
-                      <option value="multiscale_texture_v1">multiscale_texture_v1</option>
-                    )}
-                    {extractors.map((ex) => (
-                      <option key={ex.name} value={ex.name} disabled={!ex.available}>
-                        {ex.display_name} [{ex.available ? ex.device : "unavailable"}]
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid-2" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  <div className="field">
-                    <label htmlFor="model-size">Image Size</label>
-                    <input
-                      id="model-size"
-                      className="input"
-                      type="number"
-                      min={64}
-                      max={512}
-                      step={32}
-                      value={imageSize}
-                      onChange={(e) => setImageSize(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="model-grid">Patch Grid</label>
-                    <input
-                      id="model-grid"
-                      className="input"
-                      type="number"
-                      min={4}
-                      max={32}
-                      value={gridSize}
-                      onChange={(e) => setGridSize(Number(e.target.value))}
-                    />
-                  </div>
-                </div>
-                <div className="field">
-                  <label htmlFor="model-refs">Normal Reference Images (select multiple)</label>
-                  <input
-                    id="model-refs"
-                    className="input"
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/bmp,image/tiff,image/webp"
-                    onChange={(e) => setRefFiles(e.target.files)}
-                  />
-                </div>
-                <div className="stack" style={{ gap: 8 }}>
-                  <button className="btn btn-primary" type="submit" disabled={trainLoading}>
-                    {trainLoading ? "Fitting Model..." : "Create & Fit Model"}
-                  </button>
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={trainLoading}
-                    onClick={() => void handleCreateDraft()}
-                  >
-                    Register Draft (Untrained)
+                  <button className="btn btn-sm" onClick={() => void refreshAll()}>
+                    Refresh
                   </button>
                 </div>
-              </form>
-            </section>
-
-            <section className="stack">
-              <div className="card">
-                <h2 className="card-title">Registered Models ({models.length})</h2>
-                {models.length === 0 ? (
-                  <div className="empty-state">No reference models registered yet.</div>
-                ) : (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Name / Extractor</th>
-                          <th>Algorithm</th>
-                          <th>Status</th>
-                          <th>Refs</th>
-                          <th>Threshold</th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {models.map((m) => (
-                          <tr key={m.id}>
-                            <td>
-                              <strong>
-                                {m.is_active ? "★ " : ""}
-                                {m.name}
-                              </strong>
-                              <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                                {m.feature_extractor} · {m.image_size}px
-                                {m.artifact_sha256
-                                  ? ` · sha:${m.artifact_sha256.slice(0, 8)}`
-                                  : ""}
-                              </div>
-                            </td>
-                            <td className="mono">{m.algorithm}</td>
-                            <td>
-                              <span
-                                className={`badge ${
-                                  m.status === "ready"
-                                    ? "badge-normal"
-                                    : m.status === "untrained"
-                                    ? "badge-warn"
-                                    : "badge-anomaly"
-                                }`}
-                              >
-                                {m.status}
-                              </span>
-                            </td>
-                            <td className="mono">{m.reference_count}</td>
-                            <td>
-                              <div className="row-actions">
-                                <input
-                                  className="inline-input"
-                                  value={thrDrafts[m.id] ?? m.threshold.toFixed(3)}
-                                  onChange={(e) =>
-                                    setThrDrafts((p) => ({ ...p, [m.id]: e.target.value }))
-                                  }
-                                />
-                                <button
-                                  className="btn btn-sm"
-                                  onClick={() => void handleThresholdSave(m.id)}
-                                >
-                                  Set
-                                </button>
-                              </div>
-                            </td>
-                            <td>
-                              <div className="row-actions">
-                                {m.status === "ready" && !m.is_active && (
-                                  <button
-                                    className="btn btn-sm"
-                                    onClick={() => void handleActivateModel(m.id)}
-                                  >
-                                    Activate
-                                  </button>
-                                )}
-                                {m.is_active && (
-                                  <button
-                                    className="btn btn-sm"
-                                    onClick={() => void handleDeactivateModel(m.id)}
-                                  >
-                                    Deactivate
-                                  </button>
-                                )}
-                                {m.status === "ready" && (
-                                  <button
-                                    className="btn btn-sm"
-                                    onClick={() => void handleVerifyModel(m.id)}
-                                  >
-                                    Verify
-                                  </button>
-                                )}
-                                <button
-                                  className="btn btn-sm btn-danger"
-                                  onClick={() => void handleDeleteModel(m.id)}
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
               </div>
 
-              <div className="card">
-                <h3 className="card-title">Available Feature Extractors</h3>
+              {filteredHistory.length === 0 ? (
+                <div className="empty-state">
+                  <div className="muted">No matching inspection records found.</div>
+                </div>
+              ) : (
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
-                        <th>Name</th>
-                        <th>Kind</th>
-                        <th>Dims</th>
-                        <th>Device</th>
-                        <th>Cached</th>
+                        <th>Image</th>
+                        <th>Result</th>
+                        <th>Anomaly Index</th>
+                        <th>Regions</th>
+                        <th>Time</th>
+                        <th>Review</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {extractors.map((ex) => (
-                        <tr key={ex.name}>
+                      {filteredHistory.map((item) => (
+                        <tr key={item.id}>
                           <td>
-                            <strong>{ex.display_name}</strong>
-                            <div style={{ fontSize: 11, color: "var(--muted)" }}>{ex.notes}</div>
+                            <div style={{ fontWeight: 600 }}>{item.original_filename}</div>
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              {new Date(item.created_at).toLocaleString()}
+                            </div>
                           </td>
-                          <td className="mono">{ex.kind}</td>
-                          <td className="mono">{ex.feature_dim}</td>
-                          <td className="mono">{ex.device}</td>
+                          <td>{renderBadge(item)}</td>
+                          <td className="mono">
+                            {item.anomaly_score !== null ? item.anomaly_score.toFixed(3) : "—"}
+                          </td>
+                          <td className="mono">{item.region_count}</td>
+                          <td className="mono">
+                            {item.inference_ms !== null ? `${item.inference_ms.toFixed(0)} ms` : "—"}
+                          </td>
+                          <td className="muted" style={{ fontSize: 12 }}>
+                            {item.human_decision ? item.human_decision.replace(/_/g, " ") : "—"}
+                          </td>
                           <td>
-                            <span
-                              className={`badge ${
-                                ex.available
-                                  ? ex.weights_cached
-                                    ? "badge-normal"
-                                    : "badge-info"
-                                  : "badge-anomaly"
-                              }`}
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => void openInspectionById(item.id)}
                             >
-                              {!ex.available ? "missing" : ex.weights_cached ? "ready" : "lazy-dl"}
-                            </span>
+                              Open
+                            </button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {tab === "history" && (
-          <section className="card">
-            <div className="row-between" style={{ marginBottom: 12 }}>
-              <h2 className="card-title" style={{ margin: 0 }}>
-                Inspection History ({inspections.length})
-              </h2>
-              <div className="row-actions">
-                <select
-                  className="select"
-                  style={{ width: 180 }}
-                  value={historyFilter}
-                  onChange={(e) => setHistoryFilter(e.target.value)}
-                >
-                  <option value="">All reliability states</option>
-                  <option value="normal">normal</option>
-                  <option value="anomalous">anomalous</option>
-                  <option value="uncertain">uncertain</option>
-                  <option value="unusable_image">unusable_image</option>
-                  <option value="processing_failed">processing_failed</option>
-                </select>
-                <button className="btn btn-sm" onClick={() => void refreshAll()}>
-                  Refresh
-                </button>
-              </div>
-            </div>
-            {inspections.length === 0 ? (
-              <div className="empty-state">No inspections recorded yet.</div>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>Reliability</th>
-                      <th>Score (raw)</th>
-                      <th>Threshold</th>
-                      <th>Regions</th>
-                      <th>Review</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inspections.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.original_filename}</td>
-                        <td>{renderReliabilityBadge(item)}</td>
-                        <td className="mono">
-                          {item.anomaly_score !== null ? item.anomaly_score.toFixed(3) : "—"}
-                        </td>
-                        <td className="mono">
-                          {item.threshold_used !== null ? item.threshold_used.toFixed(3) : "—"}
-                        </td>
-                        <td className="mono">{item.region_count}</td>
-                        <td className="mono">
-                          {item.human_decision || (item.review_required ? "required" : "—")}
-                        </td>
-                        <td>
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => {
-                              setActiveInspection(item);
-                              setArtifactView(item.artifacts.overlay ? "overlay" : "original");
-                              setTab("inspect");
-                            }}
-                          >
-                            Investigate
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
-
-        {tab === "system" && (
-          <section className="stack">
-            <div className="card">
-              <div className="row-between" style={{ marginBottom: 12 }}>
-                <h2 className="card-title" style={{ margin: 0 }}>
-                  Hardware Telemetry & Resource Guard
-                </h2>
-                <button className="btn btn-sm" onClick={() => void handleUnload()}>
-                  Unload Cached Models & Backbone
-                </button>
-              </div>
-              {hardware ? (
-                <>
-                  {hardware.low_memory_mode && (
-                    <div className="banner banner-warn">
-                      Low available RAM detected ({hardware.ram_available_gb} GB free). AEGIS is
-                      operating in memory-conscious single-model cache mode.
-                    </div>
-                  )}
-                  <div className="kpi-grid">
-                    <div className="kpi">
-                      <div className="kpi-label">CPU Cores</div>
-                      <div className="kpi-val">
-                        {hardware.cpu_count_physical}C / {hardware.cpu_count_logical}T
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">RAM Available</div>
-                      <div className="kpi-val">
-                        {hardware.ram_available_gb} / {hardware.ram_total_gb} GB
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Disk Free</div>
-                      <div className="kpi-val">{hardware.disk_free_gb} GB</div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Recommended Device</div>
-                      <div className="kpi-val">{hardware.recommended_device.toUpperCase()}</div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Loaded Detector</div>
-                      <div className="kpi-val" style={{ fontSize: 12 }}>
-                        {hardware.cache?.loaded_model_id
-                          ? hardware.cache.loaded_model_id.slice(0, 10)
-                          : "none"}
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Loaded Backbone</div>
-                      <div className="kpi-val" style={{ fontSize: 12 }}>
-                        {hardware.cache?.loaded_backbone || "none"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="disclaimer">
-                    <strong>Authorised Project Root:</strong> <code>{hardware.aegis_root}</code> —
-                    Static images only. Video analysis and VIGIL features are explicitly out of
-                    scope.
-                  </div>
-                </>
-              ) : (
-                <div className="empty-state">Hardware telemetry unavailable.</div>
               )}
             </div>
-          </section>
+          </div>
         )}
       </main>
+
+      <footer className="footer">
+        AEGIS — Spatial Intelligence · Local-first static-image defect inspection · All processing
+        stays on this device
+      </footer>
     </div>
   );
 }

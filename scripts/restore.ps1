@@ -2,11 +2,12 @@
 # Defaults to restoring into a staging directory so live data/ is never overwritten.
 param(
     [Parameter(Mandatory=$true)][string]$BackupZip,
-    [string]$TargetDir = "F:\ENGINEERING PROJECTS\AEGIS\.cache\restore_staging",
+    [string]$TargetDir = "",
     [switch]$ForceOverwrite
 )
 $ErrorActionPreference = "Stop"
-$AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
+$AegisRoot = Split-Path -Parent $PSScriptRoot
+if (-not $TargetDir) { $TargetDir = Join-Path $AegisRoot ".cache\restore_staging" }
 $ResolvedZip = (Resolve-Path $BackupZip).Path
 if (-not $ResolvedZip.StartsWith($AegisRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
     Write-Error "Refusing backup outside authorised root: $ResolvedZip"

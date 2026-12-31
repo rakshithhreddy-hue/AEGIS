@@ -4,7 +4,7 @@ param(
     [switch]$ExcludeDatasets
 )
 $ErrorActionPreference = "Stop"
-$AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
+$AegisRoot = Split-Path -Parent $PSScriptRoot
 $BackupDir = "$AegisRoot\.cache\backups"
 $DataDir = "$AegisRoot\data"
 

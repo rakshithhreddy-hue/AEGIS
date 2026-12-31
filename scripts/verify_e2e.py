@@ -13,7 +13,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-AEGIS_ROOT = Path(r"F:\ENGINEERING PROJECTS\AEGIS")
+AEGIS_ROOT = Path(__file__).resolve().parent.parent
 E2E_ROOT = AEGIS_ROOT / ".cache" / "e2e_root"
 SAMPLES = E2E_ROOT / "sample_images"
 SHOTS = AEGIS_ROOT / "docs" / "evidence" / "e2e"

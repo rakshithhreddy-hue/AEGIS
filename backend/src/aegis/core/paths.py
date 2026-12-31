@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-DEFAULT_AEGIS_ROOT = Path(r"F:\ENGINEERING PROJECTS\AEGIS").resolve()
+DEFAULT_AEGIS_ROOT = Path(__file__).resolve().parents[4]
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 

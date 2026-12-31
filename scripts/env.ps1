@@ -1,5 +1,5 @@
 # Dot-source this script to scope all AEGIS caches and temp files inside the project root.
-$AegisRoot = "F:\ENGINEERING PROJECTS\AEGIS"
+$AegisRoot = Split-Path -Parent $PSScriptRoot
 $env:AEGIS_ROOT = $AegisRoot
 $env:PIP_CACHE_DIR = "$AegisRoot\.cache\pip"
 $env:TORCH_HOME = "$AegisRoot\.cache\torch"

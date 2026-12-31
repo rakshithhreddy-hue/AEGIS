@@ -218,6 +218,25 @@ def _serialize_batch(job: BatchJobRecord, items: list[BatchItemRecord]) -> Batch
 # --- Health & System ---
 
 
+def _resolve_default_model_id(db: Session) -> str | None:
+    """Return the active ready model ID, falling back to the latest ready model."""
+    active = (
+        db.query(ReferenceModelRecord)
+        .filter(ReferenceModelRecord.is_active.is_(True), ReferenceModelRecord.status == "ready")
+        .order_by(ReferenceModelRecord.updated_at.desc())
+        .first()
+    )
+    if active is not None:
+        return active.id
+    fallback = (
+        db.query(ReferenceModelRecord)
+        .filter(ReferenceModelRecord.status == "ready")
+        .order_by(ReferenceModelRecord.updated_at.desc())
+        .first()
+    )
+    return fallback.id if fallback is not None else None
+
+
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {
@@ -225,6 +244,7 @@ def health_check(db: Session = Depends(get_db)) -> dict[str, Any]:
         "service": "AEGIS — Spatial Intelligence",
         "version": __version__,
         "scope": "static_images_only",
+        "inspection_ready": _resolve_default_model_id(db) is not None,
         "models_count": db.query(ReferenceModelRecord).count(),
         "inspections_count": db.query(InspectionRecord).count(),
         "datasets_count": db.query(DatasetRecord).count(),
@@ -422,17 +442,19 @@ async def create_inspection(
     overlay_opacity: float = Form(0.45),
     block_on_quality_fail: bool = Form(True),
     threshold_override: float | None = Form(None),
+    quality_only: bool = Form(False),
     db: Session = Depends(get_db),
 ) -> InspectionOut:
     settings = get_settings()
     raw = await file.read()
+    effective_model_id = None if quality_only else (model_id or _resolve_default_model_id(db))
     try:
         rec = run_inspection(
             db=db,
             settings=settings,
             raw_bytes=raw,
             filename=file.filename or "image.png",
-            model_id=model_id or None,
+            model_id=effective_model_id,
             overlay_opacity=overlay_opacity,
             block_on_quality_fail=block_on_quality_fail,
             threshold_override=threshold_override,
@@ -624,13 +646,17 @@ async def create_batch(
     overlay_opacity: float = Form(0.45),
     block_on_quality_fail: bool = Form(True),
     run_sync: bool = Form(False),
+    quality_only: bool = Form(False),
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
 ) -> BatchJobOut:
     settings = get_settings()
-    if model_id:
+    effective_model_id = None if quality_only else (model_id or _resolve_default_model_id(db))
+    if effective_model_id:
         model_rec = (
-            db.query(ReferenceModelRecord).filter(ReferenceModelRecord.id == model_id).first()
+            db.query(ReferenceModelRecord)
+            .filter(ReferenceModelRecord.id == effective_model_id)
+            .first()
         )
         if model_rec is None:
             raise HTTPException(status_code=404, detail="Reference model not found.")
@@ -650,7 +676,7 @@ async def create_batch(
             settings=settings,
             name=name,
             payloads=payloads,
-            model_id=model_id or None,
+            model_id=effective_model_id,
             overlay_opacity=overlay_opacity,
             block_on_quality_fail=block_on_quality_fail,
             run_sync=run_sync,
