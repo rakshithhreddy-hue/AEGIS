@@ -1,0 +1,106 @@
+{
+  "generated_at": "2026-12-31T15:03:07.035740+00:00",
+  "datasets": [
+    {
+      "dataset_id": "visa_pcb1",
+      "source": "VisA_20220922.tar",
+      "license": "CC BY 4.0 (VisA 2022)",
+      "ground_truth_status": "verified_image_and_pixel_mask",
+      "splits": {
+        "train": {
+          "normal_count": 40,
+          "anomaly_count": 0,
+          "pixel_mask_count": 0
+        },
+        "val": {
+          "normal_count": 20,
+          "anomaly_count": 20,
+          "pixel_mask_count": 20
+        },
+        "test": {
+          "normal_count": 30,
+          "anomaly_count": 30,
+          "pixel_mask_count": 30
+        }
+      }
+    },
+    {
+      "dataset_id": "visa_pcb2",
+      "source": "VisA_20220922.tar",
+      "license": "CC BY 4.0 (VisA 2022)",
+      "ground_truth_status": "verified_image_and_pixel_mask",
+      "splits": {
+        "train": {
+          "normal_count": 40,
+          "anomaly_count": 0,
+          "pixel_mask_count": 0
+        },
+        "val": {
+          "normal_count": 20,
+          "anomaly_count": 20,
+          "pixel_mask_count": 20
+        },
+        "test": {
+          "normal_count": 30,
+          "anomaly_count": 30,
+          "pixel_mask_count": 30
+        }
+      }
+    },
+    {
+      "dataset_id": "visa_candle",
+      "source": "VisA_20220922.tar",
+      "license": "CC BY 4.0 (VisA 2022, OOD non-PCB control)",
+      "ground_truth_status": "verified_image_and_pixel_mask",
+      "splits": {
+        "train": {
+          "normal_count": 40,
+          "anomaly_count": 0,
+          "pixel_mask_count": 0
+        },
+        "val": {
+          "normal_count": 20,
+          "anomaly_count": 20,
+          "pixel_mask_count": 20
+        },
+        "test": {
+          "normal_count": 30,
+          "anomaly_count": 30,
+          "pixel_mask_count": 30
+        }
+      }
+    }
+  ],
+  "external_five_images": [
+    {
+      "filename": "img1_media_1798424788818_e1e5d3c0.jpg",
+      "sha256": "bfd759822aa6217b464d451ec714014820a3a667cefa2883277dfa03730d457f",
+      "dimensions": "682x384",
+      "ground_truth_status": "UNKNOWN (visual assessment only; no physical/IPC/X-ray record)"
+    },
+    {
+      "filename": "img2_media_1798424805120_2983f1c2.jpg",
+      "sha256": "7cf3cbbdc25db7f0dd58e211f19e64c6b45b44a744b6ed8ad225ef217ba5cd85",
+      "dimensions": "680x458",
+      "ground_truth_status": "UNKNOWN (visual assessment only; no physical/IPC/X-ray record)"
+    },
+    {
+      "filename": "img3_media_1798424809727_9e16871f.jpg",
+      "sha256": "5ac52d6ef01ed6adc4d0edf3d9ee048752cdb8c3c183f6d362d0493adfa83af1",
+      "dimensions": "2000x1333",
+      "ground_truth_status": "UNKNOWN (visual assessment only; no physical/IPC/X-ray record)"
+    },
+    {
+      "filename": "img4_media_1798424813070_42d66088.jpg",
+      "sha256": "40cb6449ee9812fd06b90e145aef8bbec59d7240007f1cce0006742628322561",
+      "dimensions": "945x1260",
+      "ground_truth_status": "UNKNOWN (visual assessment only; no physical/IPC/X-ray record)"
+    },
+    {
+      "filename": "img5_media_1798424817008_30d56e03.jpg",
+      "sha256": "0ae51bedf0aa158ba376c05c59e7e5e9a9213648ffabc2e5d7dc44fb2cec9ac3",
+      "dimensions": "1404x1070",
+      "ground_truth_status": "UNKNOWN (visual assessment only; no physical/IPC/X-ray record)"
+    }
+  ]
+}

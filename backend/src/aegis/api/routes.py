@@ -136,6 +136,11 @@ def _serialize_inspection(rec: InspectionRecord) -> InspectionOut:
         human_review_recommended=bool(rec.human_review_recommended),
         artifacts={
             "original": _artifact_url(rec.original_rel_path, "original", rec.id),
+            "marked": _artifact_url(
+                str(prov.get("marked_rel_path", "")) if isinstance(prov, dict) else "",
+                "marked",
+                rec.id,
+            ),
             "heatmap": _artifact_url(rec.heatmap_rel_path, "heatmap", rec.id),
             "overlay": _artifact_url(rec.overlay_rel_path, "overlay", rec.id),
             "mask": _artifact_url(rec.mask_rel_path, "mask", rec.id),
@@ -529,8 +534,13 @@ def get_inspection_artifact(inspection_id: str, kind: str, db: Session = Depends
     if rec is None:
         raise HTTPException(status_code=404, detail="Inspection not found.")
 
+    prov = json.loads(rec.provenance_json or "{}")
     mapping = {
         "original": (rec.original_rel_path, rec.content_type),
+        "marked": (
+            str(prov.get("marked_rel_path", "")) if isinstance(prov, dict) else "",
+            "image/png",
+        ),
         "heatmap": (rec.heatmap_rel_path, "image/png"),
         "overlay": (rec.overlay_rel_path, "image/png"),
         "mask": (rec.mask_rel_path, "image/png"),
@@ -1270,3 +1280,66 @@ def get_audit_checkpoint(db: Session = Depends(get_db)) -> dict[str, Any]:
     from aegis.services.audit import export_audit_checkpoint
 
     return export_audit_checkpoint(db)
+
+
+# ---------------------------------------------------------------------------
+# Permanent Historical Validation Register & Export
+# ---------------------------------------------------------------------------
+
+
+def _load_history_register(settings: Any) -> dict[str, Any]:
+    reg_path = ensure_within_root(
+        settings.root / "docs" / "validation" / "complete_history" / "image_history_register.json",
+        root=settings.root,
+    )
+    if not reg_path.is_file():
+        return {"records": [], "summary": {}, "dataset_splits": {}, "model_comparison": []}
+    return json.loads(reg_path.read_text(encoding="utf-8"))
+
+
+@router.get("/history/register")
+def get_history_register() -> dict[str, Any]:
+    """Return the complete permanent historical image register (originals, baseline vs corrected)."""
+    settings = get_settings()
+    return _load_history_register(settings)
+
+
+@router.get("/history/export")
+def export_history_register(image_id: str | None = Query(None)) -> Response:
+    """Export either the complete project history register or one individual record as JSON."""
+    settings = get_settings()
+    data = _load_history_register(settings)
+    if image_id:
+        match = next((r for r in data.get("records", []) if r.get("image_id") == image_id), None)
+        if match is None:
+            raise HTTPException(status_code=404, detail=f"Historical record '{image_id}' not found.")
+        payload = match
+        fname = f"aegis_history_{image_id}.json"
+    else:
+        payload = data
+        fname = "aegis_complete_image_history.json"
+    return Response(
+        content=json.dumps(payload, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/history/assets/{image_id}/{kind}")
+def get_history_asset(image_id: str, kind: str):
+    """Serve historical comparison images strictly confined within AEGIS_ROOT."""
+    settings = get_settings()
+    data = _load_history_register(settings)
+    rec = next((r for r in data.get("records", []) if r.get("image_id") == image_id), None)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Historical record '{image_id}' not found.")
+    assets = rec.get("assets", {})
+    rel_path = assets.get(kind)
+    if not rel_path:
+        raise HTTPException(status_code=404, detail=f"Historical asset '{kind}' unavailable for '{image_id}'.")
+    resolved = ensure_within_root(settings.root / rel_path, root=settings.root)
+    if not resolved.is_file():
+        raise HTTPException(status_code=404, detail="Historical asset file missing on disk.")
+    ext = resolved.suffix.lower()
+    media = "image/jpeg" if ext in (".jpg", ".jpeg") else ("application/pdf" if ext == ".pdf" else "image/png")
+    return FileResponse(path=str(resolved), media_type=media)

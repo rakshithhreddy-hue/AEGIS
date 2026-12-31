@@ -4,7 +4,7 @@ import { BatchTab } from "./BatchTab";
 import type { BatchJobItem, InspectionItem } from "./types";
 
 type Tab = "inspect" | "batch" | "history";
-type ArtifactView = "overlay" | "heatmap" | "mask" | "original";
+type ArtifactView = "marked" | "overlay" | "heatmap" | "mask" | "original";
 type CompareMode = "single" | "slider" | "side_by_side";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/bmp,image/tiff,image/webp";
@@ -25,7 +25,7 @@ export default function App() {
   const [activeInspection, setActiveInspection] = useState<InspectionItem | null>(null);
 
   // Viewer controls
-  const [artifactView, setArtifactView] = useState<ArtifactView>("overlay");
+  const [artifactView, setArtifactView] = useState<ArtifactView>("marked");
   const [compareMode, setCompareMode] = useState<CompareMode>("single");
   const [sliderPos, setSliderPos] = useState<number>(50);
   const [viewerZoom, setViewerZoom] = useState<number>(1);
@@ -40,6 +40,11 @@ export default function App() {
   // History controls
   const [historyFilter, setHistoryFilter] = useState("");
   const [historySearch, setHistorySearch] = useState("");
+  const [historySubMode, setHistorySubMode] = useState<"live" | "register">("live");
+  const [histRegister, setHistRegister] = useState<
+    Awaited<ReturnType<typeof api.getHistoryRegister>>["records"]
+  >([]);
+  const [activeHistId, setActiveHistId] = useState<string>("HIST-01");
 
   // Inspect form
   const [inspectFile, setInspectFile] = useState<File | null>(null);
@@ -57,12 +62,14 @@ export default function App() {
       const health = await api.health();
       const ready = Boolean((health as { inspection_ready?: boolean }).inspection_ready);
       setApiState(ready ? "ready" : "setup_needed");
-      const [bt, h] = await Promise.all([
+      const [bt, h, reg] = await Promise.all([
         api.listBatches(),
         api.listInspections(100, activeFilter || undefined),
+        api.getHistoryRegister().catch(() => ({ records: [] })),
       ]);
       setBatches(bt);
       setInspections(h);
+      setHistRegister(reg.records || []);
     } catch {
       setApiState("offline");
     }
@@ -240,7 +247,9 @@ export default function App() {
   }, [inspections]);
 
   const currentArtifactUrl = activeInspection
-    ? activeInspection.artifacts[artifactView] || activeInspection.artifacts.original
+    ? activeInspection.artifacts[artifactView] ||
+      activeInspection.artifacts.overlay ||
+      activeInspection.artifacts.original
     : null;
 
   const originalUrl = activeInspection?.artifacts.original || null;
@@ -512,7 +521,25 @@ export default function App() {
                       <div className="kpi">
                         <div className="kpi-label">Affected Area</div>
                         <div className="kpi-val">
-                          {(activeInspection.anomalous_area_ratio * 100).toFixed(2)}%
+                          {(() => {
+                            const just = (activeInspection.provenance as Record<string, unknown> | undefined)?.justification as Record<string, unknown> | undefined;
+                            const area = just?.area_estimation as Record<string, unknown> | undefined;
+                            if (area && area.area_reliable === false) {
+                              return "Unverified";
+                            }
+                            return `${(activeInspection.anomalous_area_ratio * 100).toFixed(2)}%`;
+                          })()}
+                        </div>
+                        <div className="kpi-sub">
+                          {(() => {
+                            const just = (activeInspection.provenance as Record<string, unknown> | undefined)?.justification as Record<string, unknown> | undefined;
+                            const area = just?.area_estimation as Record<string, unknown> | undefined;
+                            if (!area) return "Binary mask ratio";
+                            if (area.area_reliable === false) {
+                              return `Peak hotspot only (${Number(area.affected_area_pct ?? 0).toFixed(2)}%) — human review`;
+                            }
+                            return `${area.defective_mask_pixels} / ${area.valid_inspection_pixels} px`;
+                          })()}
                         </div>
                       </div>
                       <div className="kpi">
@@ -555,10 +582,117 @@ export default function App() {
                       </div>
                     </div>
 
+                    {(() => {
+                      const prov = activeInspection.provenance as Record<string, unknown> | undefined;
+                      const just = prov?.justification as Record<string, unknown> | undefined;
+                      if (!just) return null;
+                      const ood = just.domain_shift as Record<string, unknown> | undefined;
+                      const mk = just.markup_contamination as Record<string, unknown> | undefined;
+                      const area = just.area_estimation as Record<string, unknown> | undefined;
+                      const regionsList = (just.region_assessments as Array<Record<string, unknown>> | undefined) ?? [];
+                      return (
+                        <div
+                          className="card"
+                          data-testid="inspection-justification"
+                          style={{
+                            marginBottom: 14,
+                            padding: "12px 14px",
+                            background: "rgba(15, 23, 42, 0.55)",
+                            border: "1px solid var(--border)",
+                          }}
+                        >
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                            <strong style={{ fontSize: 13 }}>
+                              Operational Verdict: {String(just.verdict ?? "REVIEW_REQUIRED")}
+                            </strong>
+                            <span className="tag" style={{ fontSize: 11 }}>
+                              {String(just.score_calibration_status ?? "uncalibrated_distance")}
+                            </span>
+                            {Boolean(ood?.ood_detected) && (
+                              <span className="tag" style={{ fontSize: 11, color: "var(--amber)", borderColor: "var(--amber)" }}>
+                                OUT-OF-DOMAIN SHIFT
+                              </span>
+                            )}
+                            {Boolean(mk?.markup_detected) && (
+                              <span className="tag" style={{ fontSize: 11, color: "var(--amber)", borderColor: "var(--amber)" }}>
+                                MARKUP CONTAMINATION
+                              </span>
+                            )}
+                            {area && area.area_reliable === false && (
+                              <span className="tag" style={{ fontSize: 11, color: "var(--amber)", borderColor: "var(--amber)" }}>
+                                AREA UNVERIFIED (MASK SANITY GATE)
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>
+                            {String(just.overall_defect_category ?? "")}
+                          </div>
+                          <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.45 }}>
+                            {String(just.summary ?? "")}
+                          </div>
+                          {regionsList.length > 0 && (
+                            <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+                              {regionsList.slice(0, 5).map((ra) => {
+                                const rid = Number(ra.region_id);
+                                const isSel = selectedRegionId === rid;
+                                const colorHex = String(ra.color_hex ?? "#f8fafc");
+                                return (
+                                  <div
+                                    key={String(ra.region_id)}
+                                    onClick={() => setSelectedRegionId(isSel ? null : rid)}
+                                    style={{
+                                      cursor: "pointer",
+                                      fontSize: 11.5,
+                                      padding: "7px 9px",
+                                      borderRadius: 6,
+                                      background: isSel ? "rgba(56, 189, 248, 0.12)" : "rgba(255,255,255,0.03)",
+                                      border: isSel ? `1px solid ${colorHex}` : "1px solid rgba(255,255,255,0.07)",
+                                    }}
+                                  >
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                                      <span
+                                        style={{
+                                          width: 9,
+                                          height: 9,
+                                          borderRadius: 2,
+                                          background: colorHex,
+                                          display: "inline-block",
+                                        }}
+                                      />
+                                      <strong>{String(ra.region_code ?? `R${rid}`)}</strong>
+                                      <span>— {String(ra.defect_category ?? "")}</span>
+                                      <span style={{ marginLeft: "auto", color: "var(--muted)" }}>
+                                        {String(ra.area_px)} px ({Number(ra.area_pct ?? 0).toFixed(2)}%)
+                                      </span>
+                                    </div>
+                                    <div style={{ color: "var(--muted)" }}>
+                                      {String(ra.location)} · {String(ra.observation)}
+                                    </div>
+                                    <div style={{ color: "var(--muted)", marginTop: 2 }}>
+                                      <em>{String(ra.recommendation)}</em>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 10, fontSize: 10.5, color: "var(--muted)" }}>
+                            <span><span style={{ color: "#ef4444" }}>■</span> Burn</span>
+                            <span><span style={{ color: "#f97316" }}>■</span> Solder</span>
+                            <span><span style={{ color: "#eab308" }}>■</span> Missing</span>
+                            <span><span style={{ color: "#a855f7" }}>■</span> Corrosion/Contam</span>
+                            <span><span style={{ color: "#22d3ee" }}>■</span> Crack/Damage</span>
+                            <span><span style={{ color: "#f8fafc" }}>■</span> Unclassified</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <div className="viewer-toolbar">
                       <div className="segmented" role="tablist" aria-label="Image overlay view">
                         {(
                           [
+                            { id: "marked", label: "Marked Defects" },
                             { id: "overlay", label: "Overlay" },
                             { id: "heatmap", label: "Heatmap" },
                             { id: "mask", label: "Mask" },
@@ -667,18 +801,82 @@ export default function App() {
                         <div>
                           <div className="compare-pane-label">{artifactView} View</div>
                           <div className="viewer-frame" style={{ minHeight: 280 }}>
-                            <img src={currentArtifactUrl} alt={artifactView} />
+                            <div style={{ position: "relative", display: "inline-block", width: "100%" }}>
+                              <img src={currentArtifactUrl} alt={artifactView} style={{ display: "block", width: "100%" }} />
+                              {activeInspection.width > 0 && activeInspection.height > 0 && activeInspection.regions.length > 0 && (
+                                <svg
+                                  viewBox={`0 0 ${activeInspection.width} ${activeInspection.height}`}
+                                  preserveAspectRatio="none"
+                                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+                                >
+                                  {activeInspection.regions.map((reg) => {
+                                    const isSel = selectedRegionId === reg.region_id;
+                                    return (
+                                      <rect
+                                        key={reg.region_id}
+                                        x={reg.x}
+                                        y={reg.y}
+                                        width={reg.width}
+                                        height={reg.height}
+                                        fill={isSel ? "rgba(56, 189, 248, 0.18)" : "transparent"}
+                                        stroke={isSel ? "#38bdf8" : "rgba(255,255,255,0.25)"}
+                                        strokeWidth={Math.max(2, Math.round(Math.min(activeInspection.width, activeInspection.height) / 180))}
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() =>
+                                          setSelectedRegionId((prev) => (prev === reg.region_id ? null : reg.region_id))
+                                        }
+                                      />
+                                    );
+                                  })}
+                                </svg>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
                     ) : (
                       <div className="viewer-frame">
                         {currentArtifactUrl ? (
-                          <img
-                            src={currentArtifactUrl}
-                            alt={`Inspection ${artifactView}`}
-                            style={{ width: viewerZoom > 1 ? `${viewerZoom * 100}%` : undefined }}
-                          />
+                          <div
+                            style={{
+                              position: "relative",
+                              display: "inline-block",
+                              width: viewerZoom > 1 ? `${viewerZoom * 100}%` : "100%",
+                            }}
+                          >
+                            <img
+                              src={currentArtifactUrl}
+                              alt={`Inspection ${artifactView}`}
+                              style={{ display: "block", width: "100%" }}
+                            />
+                            {activeInspection.width > 0 && activeInspection.height > 0 && activeInspection.regions.length > 0 && (
+                              <svg
+                                viewBox={`0 0 ${activeInspection.width} ${activeInspection.height}`}
+                                preserveAspectRatio="none"
+                                style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+                              >
+                                {activeInspection.regions.map((reg) => {
+                                  const isSel = selectedRegionId === reg.region_id;
+                                  return (
+                                    <rect
+                                      key={reg.region_id}
+                                      x={reg.x}
+                                      y={reg.y}
+                                      width={reg.width}
+                                      height={reg.height}
+                                      fill={isSel ? "rgba(56, 189, 248, 0.18)" : "transparent"}
+                                      stroke={isSel ? "#38bdf8" : "rgba(255,255,255,0.18)"}
+                                      strokeWidth={Math.max(2, Math.round(Math.min(activeInspection.width, activeInspection.height) / 180))}
+                                      style={{ cursor: "pointer" }}
+                                      onClick={() =>
+                                        setSelectedRegionId((prev) => (prev === reg.region_id ? null : reg.region_id))
+                                      }
+                                    />
+                                  );
+                                })}
+                              </svg>
+                            )}
+                          </div>
                         ) : (
                           <div className="muted">No image preview available.</div>
                         )}
@@ -803,6 +1001,140 @@ export default function App() {
 
         {tab === "history" && (
           <div className="stack">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`nav-btn ${historySubMode === "live" ? "active" : ""}`}
+                  style={{ padding: "6px 14px", fontSize: 12.5 }}
+                  onClick={() => setHistorySubMode("live")}
+                >
+                  Live Inspections ({inspections.length})
+                </button>
+                <button
+                  type="button"
+                  className={`nav-btn ${historySubMode === "register" ? "active" : ""}`}
+                  style={{ padding: "6px 14px", fontSize: 12.5 }}
+                  onClick={() => setHistorySubMode("register")}
+                >
+                  Validation History Register ({histRegister.length})
+                </button>
+              </div>
+              {historySubMode === "register" && (
+                <a className="btn btn-sm" href={api.historyExportUrl()} target="_blank" rel="noreferrer">
+                  Export Complete History JSON
+                </a>
+              )}
+            </div>
+
+            {historySubMode === "register" ? (
+              (() => {
+                const selectedHist = histRegister.find((r) => r.image_id === activeHistId) ?? histRegister[0];
+                return (
+                  <div className="stack">
+                    <div className="card">
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>ID</th>
+                              <th>Image</th>
+                              <th>Baseline</th>
+                              <th>Corrected v2</th>
+                              <th>Verification</th>
+                              <th>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {histRegister.map((hr) => (
+                              <tr
+                                key={hr.image_id}
+                                className={selectedHist?.image_id === hr.image_id ? "row-selected" : undefined}
+                              >
+                                <td className="mono">{hr.image_id}</td>
+                                <td>
+                                  <div style={{ fontWeight: 600 }}>{hr.title}</div>
+                                  <div className="muted" style={{ fontSize: 11 }}>{hr.original_filename} · {hr.resolution}</div>
+                                </td>
+                                <td className="mono">
+                                  {hr.original_baseline.affected_area_pct ?? "—"}% ({hr.original_baseline.anomaly_score ?? "—"})
+                                </td>
+                                <td className="mono">
+                                  {hr.corrected_v2.affected_area_pct.toFixed(2)}% · {hr.corrected_v2.primary_category}
+                                </td>
+                                <td><strong>{hr.verification_status}</strong></td>
+                                <td className="row-actions">
+                                  <button className="btn btn-sm" onClick={() => setActiveHistId(hr.image_id)}>
+                                    Inspect
+                                  </button>
+                                  <a className="btn btn-sm" href={api.historyExportUrl(hr.image_id)} target="_blank" rel="noreferrer">
+                                    JSON
+                                  </a>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {selectedHist && (
+                      <div className="card">
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                          <div>
+                            <h3 className="card-title" style={{ marginBottom: 2 }}>
+                              {selectedHist.image_id}: {selectedHist.title}
+                            </h3>
+                            <div className="muted" style={{ fontSize: 11.5 }}>
+                              SHA-256: <span className="mono">{selectedHist.sha256}</span> · Status: <strong>{selectedHist.verification_status}</strong>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginBottom: 12 }}>
+                          <div>
+                            <div className="compare-pane-label">Original Unmodified</div>
+                            <div className="viewer-frame" style={{ minHeight: 180 }}>
+                              <img src={api.historyAssetUrl(selectedHist.image_id, "original")} alt="Original" />
+                            </div>
+                          </div>
+                          {selectedHist.assets.human_ref && (
+                            <div>
+                              <div className="compare-pane-label">Human Reference (Red Circles)</div>
+                              <div className="viewer-frame" style={{ minHeight: 180 }}>
+                                <img src={api.historyAssetUrl(selectedHist.image_id, "human_ref")} alt="Human Ref" />
+                              </div>
+                            </div>
+                          )}
+                          {selectedHist.assets.baseline_overlay && (
+                            <div>
+                              <div className="compare-pane-label">Baseline ({selectedHist.original_baseline.affected_area_pct}%)</div>
+                              <div className="viewer-frame" style={{ minHeight: 180 }}>
+                                <img src={api.historyAssetUrl(selectedHist.image_id, "baseline_overlay")} alt="Baseline" />
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            <div className="compare-pane-label">Corrected v2 Marked ({selectedHist.corrected_v2.affected_area_pct}%)</div>
+                            <div className="viewer-frame" style={{ minHeight: 180 }}>
+                              <img src={api.historyAssetUrl(selectedHist.image_id, "v2_marked")} alt="Corrected v2" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--muted)" }}>
+                          <div><strong>Human Reference:</strong> {selectedHist.human_reference.defect_description} ({selectedHist.human_reference.status})</div>
+                          <div><strong>False Positives:</strong> {selectedHist.false_positive_analysis}</div>
+                          <div><strong>False Negatives:</strong> {selectedHist.false_negative_analysis}</div>
+                          <div><strong>Verification Reason:</strong> {selectedHist.verification_reason}</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            ) : (
+            <>
             <div className="kpi-grid">
               <div className="kpi">
                 <div className="kpi-label">Total Inspections</div>
@@ -917,6 +1249,8 @@ export default function App() {
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
         )}
       </main>

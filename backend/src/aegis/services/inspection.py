@@ -13,6 +13,7 @@ from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import InspectionRecord, ReferenceModelRecord
 from aegis.engines.anomaly import AnomalyModelError
+from aegis.engines.defect_classifier import DEFECT_TAXONOMY, defect_classifier_cache
 from aegis.engines.features import get_feature_extractor
 from aegis.engines.ingestion import ingest_image
 from aegis.engines.novelty import (
@@ -23,7 +24,18 @@ from aegis.engines.novelty import (
 )
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 from aegis.engines.quality import QualityConfig, assess_image_quality
-from aegis.engines.spatial import generate_spatial_evidence
+from aegis.engines.reliability import (
+    assess_domain_shift,
+    build_inspection_justification,
+    build_markup_exclusion_mask,
+    compute_burn_saliency_mask,
+    detect_markup_contamination,
+)
+from aegis.engines.spatial import (
+    generate_spatial_evidence,
+    render_classified_defect_overlay,
+    render_marked_inspection_image,
+)
 from aegis.services.audit import record_audit_event
 from aegis.services.models import model_cache
 
@@ -121,6 +133,10 @@ def run_inspection(
     grid_size = int(model_cfg.get("grid_size", detector.grid_size))
     extractor = get_feature_extractor(model_rec.feature_extractor, grid_size=grid_size)
 
+    markup_assessment = detect_markup_contamination(ingested.rgb_array)
+    markup_exclude = build_markup_exclusion_mask(ingested.rgb_array, markup_assessment)
+    burn_saliency = compute_burn_saliency_mask(ingested.rgb_array)
+
     t0 = time.perf_counter()
     letterboxed, tf_meta = preprocess_image(ingested.rgb_array, target_size=model_rec.image_size)
     features = extractor.extract(letterboxed)
@@ -134,6 +150,8 @@ def run_inspection(
         full_res_score_map=full_res_map,
         threshold=used_threshold,
         overlay_opacity=overlay_opacity,
+        exclude_mask=markup_exclude,
+        physical_burn_mask=burn_saliency,
     )
     inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
@@ -146,16 +164,134 @@ def run_inspection(
     mk_path = ensure_within_root(
         settings.derived_dir / f"{record.id}_mask.png", root=settings.root
     )
+    mkd_path = ensure_within_root(
+        settings.derived_dir / f"{record.id}_marked.png", root=settings.root
+    )
     _save_png(spatial.heatmap_rgb, hm_path)
     _save_png(spatial.overlay_rgb, ov_path)
     _save_png(spatial.mask_gray, mk_path)
 
+    ood_assessment = assess_domain_shift(
+        patch_score_map=pred.patch_score_map,
+        tf_meta=tf_meta,
+        threshold=used_threshold,
+        spatial=spatial,
+    )
+
     borderline = (0.85 * used_threshold) <= pred.image_score <= (1.15 * used_threshold)
     has_quality_concern = (not quality.passed) or bool(quality.warnings)
 
+    justification = build_inspection_justification(
+        original_rgb=ingested.rgb_array,
+        regions=spatial.regions,
+        anomaly_detected=bool(pred.anomaly_detected),
+        image_score=float(pred.image_score),
+        threshold=used_threshold,
+        score_is_calibrated=bool(pred.score_is_calibrated),
+        quality_passed=bool(quality.passed),
+        quality_warnings=list(quality.warnings),
+        ood=ood_assessment,
+        markup=markup_assessment,
+        spatial=spatial,
+        borderline=borderline,
+    )
+    # Run optional trained supervised multi-class defect classifier/localiser (v2/v1) if available.
+    v2_info: dict[str, Any] | None = None
+    clf_detector = defect_classifier_cache.get(settings)
+    v2_out = None
+    if clf_detector is not None:
+        try:
+            v2_out = clf_detector.predict(ingested.rgb_array, exclude_mask=markup_exclude)
+            v2_regs = [r.to_dict() for r in v2_out.regions]
+            # Refine physical burn regions when carbonised soot + heated copper halo is confirmed inside box
+            if burn_saliency is not None and v2_regs:
+                for rr in v2_regs:
+                    x0, y0 = max(0, rr["x"]), max(0, rr["y"])
+                    x1 = min(ingested.rgb_array.shape[1], x0 + rr["width"])
+                    y1 = min(ingested.rgb_array.shape[0], y0 + rr["height"])
+                    if x1 > x0 and y1 > y0 and float(burn_saliency[y0:y1, x0:x1].mean()) >= 0.08:
+                        btax = DEFECT_TAXONOMY["burn"]
+                        rr["category_key"] = "burn"
+                        rr["defect_category"] = btax["display_name"]
+                        rr["short_label"] = btax["short_label"]
+                        rr["color_hex"] = btax["color_hex"]
+                        rr["color_rgb"] = list(btax["color_rgb"])
+                        rr["severity"] = btax["severity"]
+                        rr["physical_cues"] = list(btax["physical_cues"])
+                        rr["implications"] = str(btax["implications"])
+                        rr["recommended_actions"] = list(btax["recommended_actions"])
+            v2_info = {
+                "model_version": v2_out.model_version,
+                "image_defect_probability": v2_out.image_defect_probability,
+                "defect_prob_threshold": v2_out.defect_prob_threshold,
+                "anomaly_detected": v2_out.anomaly_detected,
+                "primary_category_key": v2_regs[0]["category_key"] if v2_regs else v2_out.primary_category_key,
+                "primary_category_label": v2_regs[0]["defect_category"] if v2_regs else v2_out.primary_category_label,
+                "affected_area_pct": v2_out.affected_area_pct,
+                "defective_mask_pixels": v2_out.defective_mask_pixels,
+                "valid_inspection_pixels": v2_out.valid_inspection_pixels,
+                "inference_ms": v2_out.inference_ms,
+                "regions": v2_regs,
+            }
+            if v2_regs and (ood_assessment.ood_detected or not spatial.regions):
+                # Prefer crisp FPN contour overlay over coarse OOD texture peaks
+                justification["region_assessments"] = [
+                    {
+                        "region_id": r["region_id"],
+                        "region_code": r["region_code"],
+                        "category_key": r["category_key"],
+                        "defect_category": r["defect_category"],
+                        "short_label": r["short_label"],
+                        "color_hex": r["color_hex"],
+                        "color_rgb": r["color_rgb"],
+                        "location": f"(x={r['x']}, y={r['y']}, w={r['width']}, h={r['height']})",
+                        "bbox": {"x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"]},
+                        "area_px": r["area_px"],
+                        "area_pct": r["affected_area_pct"],
+                        "peak_score": r["detection_confidence"],
+                        "classification_confidence": r["classification_confidence"],
+                        "severity": r["severity"],
+                        "visual_cues": r["physical_cues"],
+                        "visual_evidence": r["visual_evidence"],
+                        "observation": r["visual_evidence"],
+                        "potential_consequence": r["implications"],
+                        "recommendation": "; ".join(r["recommended_actions"]),
+                    }
+                    for r in v2_regs
+                ]
+                justification["overall_defect_category"] = v2_regs[0]["defect_category"]
+                justification["area_estimation"] = {
+                    "valid_inspection_pixels": v2_out.valid_inspection_pixels,
+                    "defective_mask_pixels": v2_out.defective_mask_pixels,
+                    "mask_dimensions": [ingested.height, ingested.width],
+                    "affected_area_pct": v2_out.affected_area_pct,
+                    "area_reliable": not ood_assessment.ood_detected,
+                    "segmentation_mode": "fpn_512_supervised_v2",
+                }
+        except Exception:  # noqa: BLE001
+            v2_info = None
+
+    if v2_out is not None and v2_info is not None and v2_info["regions"] and (ood_assessment.ood_detected or not spatial.regions):
+        marked_rgb = render_classified_defect_overlay(
+            original_rgb=ingested.rgb_array,
+            binary_mask_full=v2_out.binary_mask_full,
+            classified_regions=v2_info["regions"],
+            excluded_markup_regions=markup_assessment.markup_regions,
+        )
+    else:
+        marked_rgb = render_marked_inspection_image(
+            original_rgb=ingested.rgb_array,
+            labels=spatial.region_masks_labels,
+            regions=spatial.regions,
+            region_label_ids=spatial.region_label_ids,
+            region_assessments=justification["region_assessments"],
+            excluded_markup_regions=markup_assessment.markup_regions,
+        )
+    _save_png(marked_rgb, mkd_path)
+
     if not quality.passed:
         reliability_state = "unusable_image"
-    elif borderline or (has_quality_concern and not pred.anomaly_detected):
+    elif ood_assessment.ood_detected or justification["verdict"] == "REVIEW_REQUIRED":
         reliability_state = "uncertain"
     elif pred.anomaly_detected:
         reliability_state = "anomalous"
@@ -214,7 +350,8 @@ def run_inspection(
         novelty_info["novelty_calibration_scope"] = novelty_calibration.scope_dict()
 
     review_required = bool(
-        pred.anomaly_detected
+        justification["verdict"] in ("REVIEW_REQUIRED", "FAIL")
+        or pred.anomaly_detected
         or borderline
         or has_quality_concern
         or novelty_info["human_review_recommended"]
@@ -232,10 +369,22 @@ def run_inspection(
             "transform": tf_meta.to_dict(),
             "overlay_opacity": overlay_opacity,
             "borderline_score": borderline,
+            "verdict": justification["verdict"],
+            "justification": justification,
+            "v2_defect_analysis": v2_info,
+            "marked_rel_path": mkd_path.relative_to(settings.data_dir).as_posix(),
             "reliability_basis": (
-                "borderline_margin_15pct"
-                if borderline
-                else ("quality_warning" if has_quality_concern else "distance_vs_threshold")
+                "out_of_domain_shift"
+                if ood_assessment.ood_detected
+                else (
+                    "markup_contamination"
+                    if markup_assessment.markup_detected
+                    else (
+                        "borderline_margin_15pct"
+                        if borderline
+                        else ("quality_warning" if has_quality_concern else "distance_vs_threshold")
+                    )
+                )
             ),
             "novelty_calibration_scope": novelty_info["novelty_calibration_scope"],
             "novelty_disclaimer": (
@@ -299,6 +448,8 @@ def run_inspection(
         "primary_novelty_disagreement": record.primary_novelty_disagreement,
         "human_review_recommended": record.human_review_recommended,
         "inference_ms": record.inference_ms,
+        "verdict": justification["verdict"],
+        "justification": justification,
         "regions": [r.to_dict() for r in spatial.regions],
         "anomalous_area_ratio": record.anomalous_area_ratio,
         "provenance": provenance,

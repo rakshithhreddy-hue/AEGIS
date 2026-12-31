@@ -1,0 +1,2592 @@
+{
+  "generated_at": "2026-12-31T17:49:43.043714+00:00",
+  "git_head": "b4e7619",
+  "dataset_splits": {
+    "manifest_file": "data/datasets/pcb_unified_manifest_v2.json",
+    "split_counts": {
+      "train": 3912,
+      "test": 748,
+      "val": 738
+    },
+    "box_counts_by_split": {
+      "train": {
+        "burn": 448,
+        "dry_joint": 11,
+        "excess_solder": 1550,
+        "incorrect_installation": 76,
+        "insufficient_solder": 2370,
+        "missing_component": 948,
+        "oxidation": 584,
+        "pcb_damage": 6,
+        "physical_damage": 980,
+        "shifted_component": 446,
+        "short_circuit": 31,
+        "solder_bridge": 3836,
+        "solder_void": 794
+      },
+      "test": {
+        "burn": 34,
+        "dry_joint": 10,
+        "excess_solder": 115,
+        "incorrect_installation": 10,
+        "insufficient_solder": 186,
+        "missing_component": 74,
+        "oxidation": 132,
+        "pcb_damage": 1,
+        "physical_damage": 92,
+        "shifted_component": 31,
+        "short_circuit": 9,
+        "solder_bridge": 319,
+        "solder_void": 28
+      },
+      "val": {
+        "burn": 31,
+        "dry_joint": 1,
+        "excess_solder": 111,
+        "incorrect_installation": 11,
+        "insufficient_solder": 187,
+        "missing_component": 74,
+        "oxidation": 114,
+        "physical_damage": 111,
+        "shifted_component": 35,
+        "short_circuit": 13,
+        "solder_bridge": 367,
+        "solder_void": 104
+      }
+    },
+    "visa_categories": [
+      "visa_pcb1",
+      "visa_pcb2",
+      "visa_pcb3",
+      "visa_pcb4"
+    ],
+    "zero_board_leakage_verified": true,
+    "zero_hist_leakage_verified": true
+  },
+  "model_comparison": [
+    {
+      "version": "Baseline (p55_pcb2_texture_ref)",
+      "architecture": "PatchCore-Lite + multiscale_texture_v1 (256px, 5 normal refs)",
+      "hist_collapse_rate": "5/7 full-frame (>=98%) area failures",
+      "roi_macro_f1": "N/A (unsupervised only)",
+      "visa_pcb1_img_auroc": "0.9978 (with mobilenet_v3_small_v1)",
+      "visa_pcb2_img_auroc": "0.8489 (with multiscale_texture_v1)"
+    },
+    {
+      "version": "v1 (pcb_defect_classifier_v1)",
+      "architecture": "Frozen MobileNetV3 pyramid (384px, 48x48 grid) + linear/MLP patch head",
+      "val_macro_f1": 0.4436,
+      "weakness": "solder_bridge recall = 0.02; 0 oxidation val/test examples; no FPN boundary decoding"
+    },
+    {
+      "version": "v2 (pcb_defect_detector_v2)",
+      "architecture": "Two-Stage: 4-scale MobileNetV3 FPN (512->128px) + Fine-Tuned 128px ROI Classifier (Temp-scaled)",
+      "locked_test_10cls_macro_f1": 0.8027,
+      "locked_test_10cls_accuracy": 0.8122,
+      "keremberke_test_pixel_auroc": 0.85,
+      "keremberke_test_iou_dice": "IoU=0.2421 / Dice=0.3480",
+      "visa_pcb1_to_4_full_img": {
+        "sample_count": 120,
+        "normal_count": 60,
+        "anomaly_count": 60,
+        "threshold": 0.5677,
+        "auroc": 0.736,
+        "average_precision": 0.6471,
+        "precision": 0.6296,
+        "recall": 0.2833,
+        "f1": 0.3908,
+        "fpr": 0.1667,
+        "fnr": 0.7167,
+        "tp": 17,
+        "tn": 50,
+        "fp": 10,
+        "fn": 43,
+        "mean_latency_ms": 82.291
+      },
+      "visa_pcb1_to_4_pixel": {
+        "pixel_auroc": 0.7107,
+        "pixel_ap": 0.0995,
+        "pro_auc": 0.3632,
+        "iou": 0.046,
+        "dice": 0.0712
+      },
+      "mean_latency_ms": 82.291,
+      "rss_mb": 92.1
+    }
+  ],
+  "locked_test_per_class": {
+    "normal": {
+      "precision": 0.874384236453202,
+      "recall": 0.9102564102564102,
+      "f1-score": 0.8919597989949749,
+      "support": 390.0
+    },
+    "burn": {
+      "precision": 0.6904761904761905,
+      "recall": 0.8529411764705882,
+      "f1-score": 0.7631578947368421,
+      "support": 34.0
+    },
+    "insufficient_solder": {
+      "precision": 0.9183673469387755,
+      "recall": 0.8823529411764706,
+      "f1-score": 0.9,
+      "support": 204.0
+    },
+    "excess_solder": {
+      "precision": 0.8571428571428571,
+      "recall": 0.991304347826087,
+      "f1-score": 0.9193548387096774,
+      "support": 115.0
+    },
+    "solder_bridge": {
+      "precision": 0.8694029850746269,
+      "recall": 0.6996996996996997,
+      "f1-score": 0.7753743760399334,
+      "support": 333.0
+    },
+    "solder_void": {
+      "precision": 0.896551724137931,
+      "recall": 0.9285714285714286,
+      "f1-score": 0.9122807017543859,
+      "support": 28.0
+    },
+    "missing_component": {
+      "precision": 0.9558823529411765,
+      "recall": 0.8783783783783784,
+      "f1-score": 0.9154929577464789,
+      "support": 74.0
+    },
+    "shifted_component": {
+      "precision": 0.660377358490566,
+      "recall": 0.958904109589041,
+      "f1-score": 0.7821229050279329,
+      "support": 73.0
+    },
+    "physical_damage": {
+      "precision": 0.7209302325581395,
+      "recall": 0.6391752577319587,
+      "f1-score": 0.6775956284153005,
+      "support": 97.0
+    },
+    "oxidation": {
+      "precision": 0.4657534246575342,
+      "recall": 0.5151515151515151,
+      "f1-score": 0.4892086330935252,
+      "support": 132.0
+    },
+    "accuracy": 0.8121621621621622,
+    "macro avg": {
+      "precision": 0.7909268708870999,
+      "recall": 0.8256735264851578,
+      "f1-score": 0.8026547734519051,
+      "support": 1480.0
+    },
+    "weighted avg": {
+      "precision": 0.8211970123283673,
+      "recall": 0.8121621621621622,
+      "f1-score": 0.8121789120378611,
+      "support": 1480.0
+    }
+  },
+  "locked_test_confusion_matrix": [
+    [
+      355,
+      1,
+      6,
+      5,
+      7,
+      3,
+      2,
+      5,
+      6,
+      0
+    ],
+    [
+      2,
+      29,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1
+    ],
+    [
+      5,
+      2,
+      180,
+      7,
+      4,
+      0,
+      0,
+      6,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      114,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      21,
+      2,
+      7,
+      3,
+      233,
+      0,
+      1,
+      4,
+      12,
+      50
+    ],
+    [
+      0,
+      0,
+      2,
+      0,
+      0,
+      26,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      0,
+      0,
+      2,
+      0,
+      0,
+      65,
+      3,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      70,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      3,
+      62,
+      27
+    ],
+    [
+      15,
+      7,
+      1,
+      0,
+      21,
+      0,
+      0,
+      14,
+      6,
+      68
+    ]
+  ],
+  "locked_test_classes": [
+    "normal",
+    "burn",
+    "insufficient_solder",
+    "excess_solder",
+    "solder_bridge",
+    "solder_void",
+    "missing_component",
+    "shifted_component",
+    "physical_damage",
+    "oxidation"
+  ],
+  "fp_gallery": [
+    {
+      "image": "docs/validation/complete_history/assets/fp_sample_1.png",
+      "source": "visa_pcb3/0237.JPG",
+      "true_class": "normal",
+      "predicted_class": "Unclassified",
+      "confidence": 0.9306
+    }
+  ],
+  "fn_gallery": [
+    {
+      "image": "docs/validation/complete_history/assets/fn_sample_1.png",
+      "source": "zurab_bga__2024-04-18_16-12-15_png__part0.jpg",
+      "true_class": "oxidation",
+      "predicted_class": "burn",
+      "confidence": 0.468
+    },
+    {
+      "image": "docs/validation/complete_history/assets/fn_sample_2.png",
+      "source": "zurab_bga__2024-04-18_16-12-15_png__part0__r90.jpg",
+      "true_class": "oxidation",
+      "predicted_class": "burn",
+      "confidence": 0.404
+    },
+    {
+      "image": "docs/validation/complete_history/assets/fn_sample_3.png",
+      "source": "zurab_bga__2024-04-18_16-20-22_png__part1.jpg",
+      "true_class": "physical_damage",
+      "predicted_class": "oxidation",
+      "confidence": 0.796
+    },
+    {
+      "image": "docs/validation/complete_history/assets/fn_sample_4.png",
+      "source": "zurab_bga__2024-04-18_16-20-22_png__part1__r90.jpg",
+      "true_class": "physical_damage",
+      "predicted_class": "oxidation",
+      "confidence": 0.954
+    }
+  ],
+  "records": [
+    {
+      "image_id": "HIST-01",
+      "title": "Macro Green Thru-Hole PCB \u2014 Solder Bridge Blob",
+      "original_filename": "img1_media_1798424788818_e1e5d3c0.jpg",
+      "sha256": "bfd759822aa6217b464d451ec714014820a3a667cefa2883277dfa03730d457f",
+      "resolution": "682x384",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-28 02:31:33.467988",
+      "date_tested_corrected": "2026-12-31T17:49:34.435557+00:00",
+      "human_reference": {
+        "status": "Suspected defect (human red-circle reference; no IPC/electrical record)",
+        "defect_description": "Raised excess solder deposit / solder bridge blob spanning center thru-hole pads inside user red circle (approx x=240..360, y=90..220).",
+        "digital_markup_present": "None on original input; red circle is on separate reference screenshot."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 18.8859,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 100.0,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.8899,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": true,
+        "primary_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+        "affected_area_pct": 3.301,
+        "defective_mask_pixels": 8645,
+        "valid_inspection_pixels": 261888,
+        "markup_detected": false,
+        "region_count": 4,
+        "regions": [
+          {
+            "region_id": 1,
+            "region_code": "D01",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 258,
+            "y": 92,
+            "width": 90,
+            "height": 108,
+            "area_px": 6646,
+            "affected_area_pct": 2.5377,
+            "detection_confidence": 0.9653,
+            "classification_confidence": 0.3287,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Misaligned component",
+            "runner_up_confidence": 0.2772,
+            "visual_evidence": "FPN localisation peak 96.5%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (32.9% conditional confidence, P_normal=11.1%, runner-up 'Misaligned' at 27.7%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                276,
+                94
+              ],
+              [
+                258,
+                126
+              ],
+              [
+                270,
+                163
+              ],
+              [
+                306,
+                193
+              ],
+              [
+                346,
+                195
+              ],
+              [
+                324,
+                99
+              ],
+              [
+                311,
+                92
+              ]
+            ]
+          },
+          {
+            "region_id": 2,
+            "region_code": "D02",
+            "category_key": "excess_solder",
+            "defect_category": "Excess solder",
+            "short_label": "Excess Solder",
+            "x": 220,
+            "y": 221,
+            "width": 47,
+            "height": 49,
+            "area_px": 1538,
+            "affected_area_pct": 0.5873,
+            "detection_confidence": 0.7496,
+            "classification_confidence": 0.4683,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.2453,
+            "visual_evidence": "FPN localisation peak 75.0%; ROI classifier 'Excess solder' (46.8% conditional confidence, P_normal=13.0%, runner-up 'Solder Bridge' at 24.5%).",
+            "physical_cues": [
+              "Convex bulging solder deposit exceeding normal pad/fillet geometry",
+              "Elevated metallic dome height extending toward adjacent pads"
+            ],
+            "implications": "Potential bridging risk to neighbouring conductors and obscured lead-toe inspection.",
+            "recommended_actions": [
+              "Verify clearance to adjacent pads/leads under magnification",
+              "Remove excess solder with braid/rework iron if IPC clearance is violated"
+            ],
+            "contour_points": [
+              [
+                235,
+                221
+              ],
+              [
+                223,
+                230
+              ],
+              [
+                220,
+                248
+              ],
+              [
+                234,
+                268
+              ],
+              [
+                242,
+                269
+              ],
+              [
+                260,
+                261
+              ],
+              [
+                266,
+                247
+              ],
+              [
+                253,
+                237
+              ],
+              [
+                245,
+                223
+              ]
+            ]
+          },
+          {
+            "region_id": 3,
+            "region_code": "D03",
+            "category_key": "physical_damage",
+            "defect_category": "Physical board damage",
+            "short_label": "Physical Damage",
+            "x": 492,
+            "y": 268,
+            "width": 22,
+            "height": 23,
+            "area_px": 361,
+            "affected_area_pct": 0.1378,
+            "detection_confidence": 0.6464,
+            "classification_confidence": 0.8312,
+            "severity": "HIGH",
+            "color_hex": "#22d3ee",
+            "color_rgb": [
+              34,
+              211,
+              238
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.0558,
+            "visual_evidence": "FPN localisation peak 64.6%; ROI classifier 'Physical board damage' (83.1% conditional confidence, P_normal=2.8%, runner-up 'Burn' at 5.6%).",
+            "physical_cues": [
+              "Mechanical deformation, broken/bent lead or pin, cracked substrate, or gouged trace",
+              "Disrupted structural geometry relative to nominal board components"
+            ],
+            "implications": "Potential open/short circuit, mechanical mating failure, or structural weakness.",
+            "recommended_actions": [
+              "Inspect damaged area/pin geometry under magnification",
+              "Verify continuity and mechanical alignment before assembly"
+            ],
+            "contour_points": [
+              [
+                495,
+                269
+              ],
+              [
+                492,
+                272
+              ],
+              [
+                495,
+                286
+              ],
+              [
+                499,
+                290
+              ],
+              [
+                510,
+                289
+              ],
+              [
+                513,
+                285
+              ],
+              [
+                513,
+                282
+              ],
+              [
+                510,
+                277
+              ],
+              [
+                502,
+                269
+              ]
+            ]
+          },
+          {
+            "region_id": 4,
+            "region_code": "D04",
+            "category_key": "excess_solder",
+            "defect_category": "Excess solder",
+            "short_label": "Excess Solder",
+            "x": 339,
+            "y": 228,
+            "width": 14,
+            "height": 12,
+            "area_px": 100,
+            "affected_area_pct": 0.0382,
+            "detection_confidence": 0.5739,
+            "classification_confidence": 0.6216,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.1666,
+            "visual_evidence": "FPN localisation peak 57.4%; ROI classifier 'Excess solder' (62.2% conditional confidence, P_normal=5.5%, runner-up 'Solder Bridge' at 16.7%).",
+            "physical_cues": [
+              "Convex bulging solder deposit exceeding normal pad/fillet geometry",
+              "Elevated metallic dome height extending toward adjacent pads"
+            ],
+            "implications": "Potential bridging risk to neighbouring conductors and obscured lead-toe inspection.",
+            "recommended_actions": [
+              "Verify clearance to adjacent pads/leads under magnification",
+              "Remove excess solder with braid/rework iron if IPC clearance is violated"
+            ],
+            "contour_points": [
+              [
+                339,
+                228
+              ],
+              [
+                339,
+                233
+              ],
+              [
+                343,
+                239
+              ],
+              [
+                352,
+                237
+              ],
+              [
+                352,
+                235
+              ],
+              [
+                342,
+                228
+              ]
+            ]
+          }
+        ],
+        "inference_ms": 163.28
+      },
+      "false_positive_analysis": "Baseline flagged 100.0% of frame; v2 also flags minor secondary solder reflections (D02-D04) outside main red circle.",
+      "false_negative_analysis": "v2 D01 (258, 92, 90x108, det=0.97) directly localises the circled raised solder deposit, though semantic class fell below 0.40 threshold (Unclassified 33%) with D02/D04 labelled Excess Solder.",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "PARTIALLY CORRECT",
+      "verification_reason": "Primary localisation D01 accurately hits the user-circled solder abnormality at 2.54% area (down from 100.0%), but Stage 2 class confidence was borderline (0.33 -> honest Unclassified fallback).",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-01_original.jpg",
+        "human_ref": "docs/validation/complete_history/assets/HIST-01_human_ref.jpg",
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-01_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-01_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-01_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-01_v2_mask.png",
+        "v2_crop": "docs/validation/complete_history/assets/HIST-01_v2_crop.png"
+      }
+    },
+    {
+      "image_id": "HIST-02",
+      "title": "Blue PCB (U1 / DV1 / QE56) \u2014 Annotation Arrow + Stain + DV1",
+      "original_filename": "img2_media_1798424805120_2983f1c2.jpg",
+      "sha256": "7cf3cbbdc25db7f0dd58e211f19e64c6b45b44a744b6ed8ad225ef217ba5cd85",
+      "resolution": "680x458",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-28 02:31:33.791895",
+      "date_tested_corrected": "2026-12-31T17:49:34.599174+00:00",
+      "human_reference": {
+        "status": "Suspected defects (two red circles) + yellow indicator arrow markup",
+        "defect_description": "Top-right red circle marks damaged/reworked SMD device near DV1/UT3 (x~340..425, y~35..100); bottom-left red circle marks dark flux/contamination stain above QE56 (x~225..345, y~215..365). Thick yellow arrow is a non-physical indicator.",
+        "digital_markup_present": "Thick yellow digital arrow (approx x=395..559, y=220..314)."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 12.6236,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 98.19,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.7609,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": true,
+        "primary_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+        "affected_area_pct": 0.7549,
+        "defective_mask_pixels": 2351,
+        "valid_inspection_pixels": 311440,
+        "markup_detected": true,
+        "region_count": 2,
+        "regions": [
+          {
+            "region_id": 1,
+            "region_code": "D01",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 434,
+            "y": 297,
+            "width": 48,
+            "height": 45,
+            "area_px": 1151,
+            "affected_area_pct": 0.3696,
+            "detection_confidence": 0.8945,
+            "classification_confidence": 0.3979,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.2671,
+            "visual_evidence": "FPN localisation peak 89.4%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (39.8% conditional confidence, P_normal=61.0%, runner-up 'Solder Bridge' at 26.7%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                481,
+                301
+              ],
+              [
+                459,
+                297
+              ],
+              [
+                439,
+                299
+              ],
+              [
+                447,
+                318
+              ],
+              [
+                435,
+                339
+              ],
+              [
+                440,
+                341
+              ],
+              [
+                458,
+                334
+              ]
+            ]
+          },
+          {
+            "region_id": 2,
+            "region_code": "D02",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 381,
+            "y": 72,
+            "width": 49,
+            "height": 34,
+            "area_px": 1200,
+            "affected_area_pct": 0.3853,
+            "detection_confidence": 0.84,
+            "classification_confidence": 0.2259,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Excess solder",
+            "runner_up_confidence": 0.1844,
+            "visual_evidence": "FPN localisation peak 84.0%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (22.6% conditional confidence, P_normal=6.0%, runner-up 'Excess Solder' at 18.4%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                381,
+                83
+              ],
+              [
+                385,
+                101
+              ],
+              [
+                396,
+                100
+              ],
+              [
+                416,
+                105
+              ],
+              [
+                429,
+                93
+              ],
+              [
+                427,
+                85
+              ],
+              [
+                414,
+                75
+              ],
+              [
+                394,
+                72
+              ],
+              [
+                387,
+                75
+              ]
+            ]
+          }
+        ],
+        "inference_ms": 87.85
+      },
+      "false_positive_analysis": "Baseline emitted 98.19% full-frame mask covering yellow arrow and normal IC. v2 correctly excludes yellow arrow (MARKUP EXCLUDED) but still flags small margin pixel cluster D01 adjacent to U1 edge.",
+      "false_negative_analysis": "v2 D02 (381, 72, 49x34, det=0.84) hits DV1 (top-right circle), while the diffuse bottom-left contamination stain fell below FPN threshold (missed FN).",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "PARTIALLY CORRECT",
+      "verification_reason": "Yellow arrow is cleanly excluded (0% markup pixels in mask) and DV1 is detected (D02), but the diffuse stain left of arrow was missed and semantic class remained Unclassified.",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-02_original.jpg",
+        "human_ref": "docs/validation/complete_history/assets/HIST-02_human_ref.jpg",
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-02_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-02_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-02_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-02_v2_mask.png",
+        "v2_crop": "docs/validation/complete_history/assets/HIST-02_v2_crop.png"
+      }
+    },
+    {
+      "image_id": "HIST-03",
+      "title": "High-Res Green PCB \u2014 Catastrophic Thermal Burn / Blowout",
+      "original_filename": "img3_media_1798424809727_9e16871f.jpg",
+      "sha256": "5ac52d6ef01ed6adc4d0edf3d9ee048752cdb8c3c183f6d362d0493adfa83af1",
+      "resolution": "2000x1333",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-28 02:31:34.533274",
+      "date_tested_corrected": "2026-12-31T17:49:35.555715+00:00",
+      "human_reference": {
+        "status": "Visually clear severe thermal damage / burn crater (unverified electrically)",
+        "defect_description": "Large carbonised dark blowout hole and copper/substrate thermal discolouration centered roughly x=700..1530, y=330..920.",
+        "digital_markup_present": "None."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 19.8859,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 100.0,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.958,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": true,
+        "primary_category": "Burnt PCB / thermal damage",
+        "affected_area_pct": 8.3151,
+        "defective_mask_pixels": 221680,
+        "valid_inspection_pixels": 2666000,
+        "markup_detected": false,
+        "region_count": 4,
+        "regions": [
+          {
+            "region_id": 1,
+            "region_code": "D01",
+            "category_key": "burn",
+            "defect_category": "Burnt PCB / thermal damage",
+            "short_label": "Burn",
+            "x": 699,
+            "y": 330,
+            "width": 835,
+            "height": 545,
+            "area_px": 192209,
+            "affected_area_pct": 7.2096,
+            "detection_confidence": 0.9768,
+            "classification_confidence": 0.5557,
+            "severity": "HIGH",
+            "color_hex": "#ef4444",
+            "color_rgb": [
+              239,
+              68,
+              68
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.2005,
+            "visual_evidence": "FPN localisation peak 97.7%; ROI classifier 'Corrosion / oxidation' (55.6% conditional confidence, P_normal=0.4%, runner-up 'Burn' at 20.1%).",
+            "physical_cues": [
+              "Localised darkened and carbonised substrate or component body",
+              "Warm amber/brown thermal discolouration or exposed copper pads",
+              "Irregular boundary surrounding stressed component mounting zone"
+            ],
+            "implications": "Potential thermal degradation, solder-mask delamination, or damaged traces; electrical failure cannot be confirmed from an image alone.",
+            "recommended_actions": [
+              "Inspect affected copper traces and vias under magnification",
+              "Check nearby solder joints and component leads for heat damage",
+              "Verify electrical continuity and short circuits before powering board"
+            ],
+            "contour_points": [
+              [
+                707,
+                546
+              ],
+              [
+                720,
+                609
+              ],
+              [
+                911,
+                582
+              ],
+              [
+                979,
+                785
+              ],
+              [
+                1178,
+                775
+              ],
+              [
+                1382,
+                874
+              ],
+              [
+                1533,
+                619
+              ],
+              [
+                1272,
+                532
+              ],
+              [
+                1033,
+                548
+              ],
+              [
+                1127,
+                330
+              ]
+            ]
+          },
+          {
+            "region_id": 2,
+            "region_code": "D02",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 789,
+            "y": 189,
+            "width": 246,
+            "height": 138,
+            "area_px": 23032,
+            "affected_area_pct": 0.8639,
+            "detection_confidence": 0.8681,
+            "classification_confidence": 0.3639,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Corrosion / oxidation",
+            "runner_up_confidence": 0.225,
+            "visual_evidence": "FPN localisation peak 86.8%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (36.4% conditional confidence, P_normal=0.2%, runner-up 'Corrosion/Oxide' at 22.5%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                789,
+                231
+              ],
+              [
+                815,
+                279
+              ],
+              [
+                909,
+                325
+              ],
+              [
+                1000,
+                306
+              ],
+              [
+                1034,
+                249
+              ],
+              [
+                1018,
+                224
+              ],
+              [
+                941,
+                219
+              ],
+              [
+                849,
+                189
+              ],
+              [
+                807,
+                203
+              ]
+            ]
+          },
+          {
+            "region_id": 3,
+            "region_code": "D03",
+            "category_key": "burn",
+            "defect_category": "Burnt PCB / thermal damage",
+            "short_label": "Burn",
+            "x": 1872,
+            "y": 668,
+            "width": 105,
+            "height": 67,
+            "area_px": 5021,
+            "affected_area_pct": 0.1883,
+            "detection_confidence": 0.7024,
+            "classification_confidence": 0.4135,
+            "severity": "HIGH",
+            "color_hex": "#ef4444",
+            "color_rgb": [
+              239,
+              68,
+              68
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.2916,
+            "visual_evidence": "FPN localisation peak 70.2%; ROI classifier 'Burnt PCB / thermal damage' (41.3% conditional confidence, P_normal=26.5%, runner-up 'Solder Bridge' at 29.2%).",
+            "physical_cues": [
+              "Localised darkened and carbonised substrate or component body",
+              "Warm amber/brown thermal discolouration or exposed copper pads",
+              "Irregular boundary surrounding stressed component mounting zone"
+            ],
+            "implications": "Potential thermal degradation, solder-mask delamination, or damaged traces; electrical failure cannot be confirmed from an image alone.",
+            "recommended_actions": [
+              "Inspect affected copper traces and vias under magnification",
+              "Check nearby solder joints and component leads for heat damage",
+              "Verify electrical continuity and short circuits before powering board"
+            ],
+            "contour_points": [
+              [
+                1974,
+                677
+              ],
+              [
+                1911,
+                670
+              ],
+              [
+                1886,
+                690
+              ],
+              [
+                1872,
+                722
+              ],
+              [
+                1891,
+                734
+              ],
+              [
+                1929,
+                731
+              ],
+              [
+                1961,
+                706
+              ],
+              [
+                1973,
+                711
+              ]
+            ]
+          },
+          {
+            "region_id": 4,
+            "region_code": "D04",
+            "category_key": "solder_bridge",
+            "defect_category": "Solder bridge",
+            "short_label": "Solder Bridge",
+            "x": 1695,
+            "y": 382,
+            "width": 45,
+            "height": 47,
+            "area_px": 1418,
+            "affected_area_pct": 0.0532,
+            "detection_confidence": 0.6163,
+            "classification_confidence": 0.7732,
+            "severity": "HIGH",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.0868,
+            "visual_evidence": "FPN localisation peak 61.6%; ROI classifier 'Solder bridge' (77.3% conditional confidence, P_normal=9.7%, runner-up 'Insuff Solder' at 8.7%).",
+            "physical_cues": [
+              "Continuous metallic solder path spanning two or more adjacent pads or pins",
+              "Unintended conductive fillet across insulated solder-mask gap"
+            ],
+            "implications": "High risk of direct electrical short circuit between adjacent nets if verified electrically.",
+            "recommended_actions": [
+              "Verify pin-to-pin electrical isolation with magnification/continuity check",
+              "Rework bridge using flux and solder wick prior to functional test"
+            ],
+            "contour_points": [
+              [
+                1735,
+                384
+              ],
+              [
+                1723,
+                384
+              ],
+              [
+                1708,
+                393
+              ],
+              [
+                1697,
+                405
+              ],
+              [
+                1695,
+                414
+              ],
+              [
+                1703,
+                426
+              ],
+              [
+                1715,
+                428
+              ],
+              [
+                1730,
+                418
+              ],
+              [
+                1739,
+                398
+              ],
+              [
+                1739,
+                390
+              ]
+            ]
+          }
+        ],
+        "inference_ms": 144.02
+      },
+      "false_positive_analysis": "Baseline flagged 100.0% of board (2000x1333) due to OOD PatchCore shift; v2 also triggers minor secondary small regions D03/D04 at right edge.",
+      "false_negative_analysis": "None on primary burn crater: v2 D01 (699, 330, 835x545, det=0.98) + burn physical saliency confirm Burnt PCB / thermal damage across 7.21% area.",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "VERIFIED CORRECT",
+      "verification_reason": "D01 precisely bounds the visible charred crater (8.32% total mask vs 100% baseline) and classifies it as Burnt PCB / thermal damage with soot+copper evidence.",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-03_original.jpg",
+        "human_ref": null,
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-03_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-03_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-03_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-03_v2_mask.png",
+        "v2_crop": "docs/validation/complete_history/assets/HIST-03_v2_crop.png"
+      }
+    },
+    {
+      "image_id": "HIST-04",
+      "title": "Macro Green PCB \u2014 Solder Void Dome + Red-Circled Solder Cluster",
+      "original_filename": "img4_media_1798424813070_42d66088.jpg",
+      "sha256": "40cb6449ee9812fd06b90e145aef8bbec59d7240007f1cce0006742628322561",
+      "resolution": "945x1260",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-28 02:31:34.940202",
+      "date_tested_corrected": "2026-12-31T17:49:36.306431+00:00",
+      "human_reference": {
+        "status": "Suspected defect cluster (red circle top-right) + prominent central solder cavity",
+        "defect_description": "User red circle marks rough/irregular solder spatter cluster top-right (x~490..690, y~190..350); center shows large solder dome with visible surface void/pinhole.",
+        "digital_markup_present": "None on original input; red circle is on separate reference screenshot."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 9.918,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 100.0,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.8822,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": true,
+        "primary_category": "Insufficient solder",
+        "affected_area_pct": 4.5413,
+        "defective_mask_pixels": 54073,
+        "valid_inspection_pixels": 1190700,
+        "markup_detected": false,
+        "region_count": 8,
+        "regions": [
+          {
+            "region_id": 1,
+            "region_code": "D01",
+            "category_key": "insufficient_solder",
+            "defect_category": "Insufficient solder",
+            "short_label": "Insuff Solder",
+            "x": 284,
+            "y": 562,
+            "width": 292,
+            "height": 226,
+            "area_px": 31249,
+            "affected_area_pct": 2.6244,
+            "detection_confidence": 0.9521,
+            "classification_confidence": 0.8179,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.0457,
+            "visual_evidence": "FPN localisation peak 95.2%; ROI classifier 'Insufficient solder' (81.8% conditional confidence, P_normal=0.4%, runner-up 'Solder Bridge' at 4.6%).",
+            "physical_cues": [
+              "Incomplete wetting or exposed pad area around terminal",
+              "Thin concave or starved solder fillet"
+            ],
+            "implications": "Elevated risk of intermittent electrical contact or mechanical joint fatigue under vibration/thermal cycling.",
+            "recommended_actions": [
+              "Inspect terminal wetting against IPC-A-610 criteria under magnification",
+              "Reflow or touch up joint with flux and controlled solder volume if confirmed"
+            ],
+            "contour_points": [
+              [
+                289,
+                595
+              ],
+              [
+                306,
+                722
+              ],
+              [
+                354,
+                776
+              ],
+              [
+                521,
+                778
+              ],
+              [
+                567,
+                748
+              ],
+              [
+                572,
+                686
+              ],
+              [
+                533,
+                626
+              ],
+              [
+                428,
+                732
+              ],
+              [
+                345,
+                651
+              ],
+              [
+                341,
+                564
+              ]
+            ]
+          },
+          {
+            "region_id": 2,
+            "region_code": "D02",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 372,
+            "y": 119,
+            "width": 93,
+            "height": 68,
+            "area_px": 4681,
+            "affected_area_pct": 0.3931,
+            "detection_confidence": 0.9462,
+            "classification_confidence": 0.3371,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.1909,
+            "visual_evidence": "FPN localisation peak 94.6%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (33.7% conditional confidence, P_normal=3.3%, runner-up 'Insuff Solder' at 19.1%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                373,
+                129
+              ],
+              [
+                373,
+                141
+              ],
+              [
+                385,
+                161
+              ],
+              [
+                411,
+                180
+              ],
+              [
+                437,
+                186
+              ],
+              [
+                458,
+                174
+              ],
+              [
+                464,
+                143
+              ],
+              [
+                454,
+                132
+              ],
+              [
+                404,
+                119
+              ],
+              [
+                389,
+                119
+              ]
+            ]
+          },
+          {
+            "region_id": 3,
+            "region_code": "D03",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 526,
+            "y": 133,
+            "width": 55,
+            "height": 44,
+            "area_px": 1736,
+            "affected_area_pct": 0.1458,
+            "detection_confidence": 0.8686,
+            "classification_confidence": 0.2049,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.1535,
+            "visual_evidence": "FPN localisation peak 86.9%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (20.5% conditional confidence, P_normal=93.1%, runner-up 'Burn' at 15.4%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                527,
+                139
+              ],
+              [
+                526,
+                147
+              ],
+              [
+                531,
+                160
+              ],
+              [
+                549,
+                175
+              ],
+              [
+                566,
+                174
+              ],
+              [
+                579,
+                161
+              ],
+              [
+                579,
+                151
+              ],
+              [
+                555,
+                135
+              ],
+              [
+                534,
+                133
+              ]
+            ]
+          },
+          {
+            "region_id": 4,
+            "region_code": "D04",
+            "category_key": "shifted_component",
+            "defect_category": "Misaligned component",
+            "short_label": "Misaligned",
+            "x": 635,
+            "y": 342,
+            "width": 83,
+            "height": 73,
+            "area_px": 4639,
+            "affected_area_pct": 0.3896,
+            "detection_confidence": 0.85,
+            "classification_confidence": 0.4317,
+            "severity": "MEDIUM",
+            "color_hex": "#ec4899",
+            "color_rgb": [
+              236,
+              72,
+              153
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.1484,
+            "visual_evidence": "FPN localisation peak 85.0%; ROI classifier 'Misaligned component' (43.2% conditional confidence, P_normal=36.2%, runner-up 'Solder Bridge' at 14.8%).",
+            "physical_cues": [
+              "Component body skewed, rotated, tombstoned, or offset from pad center",
+              "Unequal terminal overhang across opposite landing pads"
+            ],
+            "implications": "Reduced solder-joint overlap or potential short to neighbouring pad.",
+            "recommended_actions": [
+              "Check terminal overhang percentage against IPC-A-610",
+              "Realign and reflow component if outside placement tolerance"
+            ],
+            "contour_points": [
+              [
+                666,
+                345
+              ],
+              [
+                642,
+                367
+              ],
+              [
+                636,
+                390
+              ],
+              [
+                667,
+                409
+              ],
+              [
+                688,
+                414
+              ],
+              [
+                705,
+                410
+              ],
+              [
+                717,
+                393
+              ],
+              [
+                714,
+                357
+              ],
+              [
+                695,
+                344
+              ]
+            ]
+          },
+          {
+            "region_id": 5,
+            "region_code": "D05",
+            "category_key": "excess_solder",
+            "defect_category": "Excess solder",
+            "short_label": "Excess Solder",
+            "x": 239,
+            "y": 136,
+            "width": 58,
+            "height": 62,
+            "area_px": 2750,
+            "affected_area_pct": 0.231,
+            "detection_confidence": 0.8278,
+            "classification_confidence": 0.543,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.109,
+            "visual_evidence": "FPN localisation peak 82.8%; ROI classifier 'Excess solder' (54.3% conditional confidence, P_normal=27.9%, runner-up 'Insuff Solder' at 10.9%).",
+            "physical_cues": [
+              "Convex bulging solder deposit exceeding normal pad/fillet geometry",
+              "Elevated metallic dome height extending toward adjacent pads"
+            ],
+            "implications": "Potential bridging risk to neighbouring conductors and obscured lead-toe inspection.",
+            "recommended_actions": [
+              "Verify clearance to adjacent pads/leads under magnification",
+              "Remove excess solder with braid/rework iron if IPC clearance is violated"
+            ],
+            "contour_points": [
+              [
+                246,
+                138
+              ],
+              [
+                239,
+                148
+              ],
+              [
+                245,
+                178
+              ],
+              [
+                271,
+                197
+              ],
+              [
+                289,
+                192
+              ],
+              [
+                296,
+                179
+              ],
+              [
+                289,
+                151
+              ],
+              [
+                270,
+                137
+              ]
+            ]
+          },
+          {
+            "region_id": 6,
+            "region_code": "D06",
+            "category_key": "insufficient_solder",
+            "defect_category": "Insufficient solder",
+            "short_label": "Insuff Solder",
+            "x": 6,
+            "y": 512,
+            "width": 55,
+            "height": 75,
+            "area_px": 3034,
+            "affected_area_pct": 0.2548,
+            "detection_confidence": 0.7259,
+            "classification_confidence": 0.5749,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.267,
+            "visual_evidence": "FPN localisation peak 72.6%; ROI classifier 'Insufficient solder' (57.5% conditional confidence, P_normal=0.8%, runner-up 'Burn' at 26.7%).",
+            "physical_cues": [
+              "Incomplete wetting or exposed pad area around terminal",
+              "Thin concave or starved solder fillet"
+            ],
+            "implications": "Elevated risk of intermittent electrical contact or mechanical joint fatigue under vibration/thermal cycling.",
+            "recommended_actions": [
+              "Inspect terminal wetting against IPC-A-610 criteria under magnification",
+              "Reflow or touch up joint with flux and controlled solder volume if confirmed"
+            ],
+            "contour_points": [
+              [
+                27,
+                512
+              ],
+              [
+                16,
+                513
+              ],
+              [
+                7,
+                529
+              ],
+              [
+                7,
+                571
+              ],
+              [
+                14,
+                583
+              ],
+              [
+                23,
+                586
+              ],
+              [
+                51,
+                571
+              ],
+              [
+                60,
+                556
+              ],
+              [
+                46,
+                527
+              ]
+            ]
+          },
+          {
+            "region_id": 7,
+            "region_code": "D07",
+            "category_key": "insufficient_solder",
+            "defect_category": "Insufficient solder",
+            "short_label": "Insuff Solder",
+            "x": 605,
+            "y": 470,
+            "width": 82,
+            "height": 55,
+            "area_px": 3217,
+            "affected_area_pct": 0.2702,
+            "detection_confidence": 0.6931,
+            "classification_confidence": 0.4294,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.1677,
+            "visual_evidence": "FPN localisation peak 69.3%; ROI classifier 'Insufficient solder' (42.9% conditional confidence, P_normal=31.1%, runner-up 'Solder Bridge' at 16.8%).",
+            "physical_cues": [
+              "Incomplete wetting or exposed pad area around terminal",
+              "Thin concave or starved solder fillet"
+            ],
+            "implications": "Elevated risk of intermittent electrical contact or mechanical joint fatigue under vibration/thermal cycling.",
+            "recommended_actions": [
+              "Inspect terminal wetting against IPC-A-610 criteria under magnification",
+              "Reflow or touch up joint with flux and controlled solder volume if confirmed"
+            ],
+            "contour_points": [
+              [
+                608,
+                483
+              ],
+              [
+                608,
+                508
+              ],
+              [
+                639,
+                523
+              ],
+              [
+                675,
+                519
+              ],
+              [
+                686,
+                507
+              ],
+              [
+                681,
+                492
+              ],
+              [
+                633,
+                470
+              ],
+              [
+                616,
+                472
+              ]
+            ]
+          },
+          {
+            "region_id": 8,
+            "region_code": "D08",
+            "category_key": "physical_damage",
+            "defect_category": "Physical board damage",
+            "short_label": "Physical Damage",
+            "x": 206,
+            "y": 436,
+            "width": 55,
+            "height": 73,
+            "area_px": 2767,
+            "affected_area_pct": 0.2324,
+            "detection_confidence": 0.6136,
+            "classification_confidence": 0.7087,
+            "severity": "HIGH",
+            "color_hex": "#22d3ee",
+            "color_rgb": [
+              34,
+              211,
+              238
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.1348,
+            "visual_evidence": "FPN localisation peak 61.4%; ROI classifier 'Physical board damage' (70.9% conditional confidence, P_normal=37.6%, runner-up 'Insuff Solder' at 13.5%).",
+            "physical_cues": [
+              "Mechanical deformation, broken/bent lead or pin, cracked substrate, or gouged trace",
+              "Disrupted structural geometry relative to nominal board components"
+            ],
+            "implications": "Potential open/short circuit, mechanical mating failure, or structural weakness.",
+            "recommended_actions": [
+              "Inspect damaged area/pin geometry under magnification",
+              "Verify continuity and mechanical alignment before assembly"
+            ],
+            "contour_points": [
+              [
+                215,
+                436
+              ],
+              [
+                206,
+                453
+              ],
+              [
+                211,
+                488
+              ],
+              [
+                230,
+                506
+              ],
+              [
+                242,
+                508
+              ],
+              [
+                260,
+                489
+              ],
+              [
+                253,
+                465
+              ],
+              [
+                240,
+                447
+              ],
+              [
+                223,
+                436
+              ]
+            ]
+          }
+        ],
+        "inference_ms": 130.12
+      },
+      "false_positive_analysis": "Baseline flagged 100.0% of image (threshold bleed across green solder mask).",
+      "false_negative_analysis": "v2 cleanly localises BOTH the central dome abnormality D01 (284, 562, 292x226, Insufficient Solder 82%) and upper solder pads D02/D03, though D02/D03 slightly offset from circled cluster and Stage 2 labelled D01 Insufficient Solder rather than Solder Void.",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "PARTIALLY CORRECT",
+      "verification_reason": "Eliminated 100% mask collapse (now 4.54%) and localised solder dome + upper pad anomalies, though semantic distinction between Solder Void and Insufficient Solder on macro closeups needs tighter calibration.",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-04_original.jpg",
+        "human_ref": "docs/validation/complete_history/assets/HIST-04_human_ref.jpg",
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-04_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-04_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-04_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-04_v2_mask.png",
+        "v2_crop": "docs/validation/complete_history/assets/HIST-04_v2_crop.png"
+      }
+    },
+    {
+      "image_id": "HIST-05",
+      "title": "Blue HC-SR04 Ultrasonic Module \u2014 Bent Vcc Header Pin",
+      "original_filename": "img5_media_1798424817008_30d56e03.jpg",
+      "sha256": "0ae51bedf0aa158ba376c05c59e7e5e9a9213648ffabc2e5d7dc44fb2cec9ac3",
+      "resolution": "1404x1070",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-28 02:31:35.408225",
+      "date_tested_corrected": "2026-12-31T17:49:36.717662+00:00",
+      "human_reference": {
+        "status": "Suspected mechanical defect (user red circle on J1 left header pin)",
+        "defect_description": "Visibly bent left-most Vcc male header pin at J1 (approx x=540..615, y=130..310).",
+        "digital_markup_present": "None on original input; red circle is on separate reference screenshot."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 2.1372,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 1.5,
+        "region_count": 3,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.2319,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": false,
+        "primary_category": "Normal",
+        "affected_area_pct": 0.0,
+        "defective_mask_pixels": 0,
+        "valid_inspection_pixels": 1502280,
+        "markup_detected": false,
+        "region_count": 0,
+        "regions": [],
+        "inference_ms": 65.11
+      },
+      "false_positive_analysis": "Baseline PatchCore flagged U2 IC and board edges (1.50% area) rather than the bent pin.",
+      "false_negative_analysis": "v2 FPN produced max probability 0.2319 < calibrated threshold 0.5677 -> returned 0 regions (missed the bent pin).",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "INCORRECT",
+      "verification_reason": "Honest False Negative: thin metallic header pins protruding off-board over dark foam were missed by both PatchCore and v2 FPN (requires connector-pin / mechanical-lead training samples).",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-05_original.jpg",
+        "human_ref": "docs/validation/complete_history/assets/HIST-05_human_ref.jpg",
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-05_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-05_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-05_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-05_v2_mask.png",
+        "v2_crop": null
+      }
+    },
+    {
+      "image_id": "HIST-06",
+      "title": "Earlier SQLite Duplicate Capture View (9.9427 / 100.0% Case A)",
+      "original_filename": "8121608aa61a4b468ab94f3db2c944b1.jpg",
+      "sha256": "08fbfdd91595e11e07de326b50e4fc974b4a52662e028ea38c8debb0cf4024a8",
+      "resolution": "945x1260",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-29 07:33:25.668860",
+      "date_tested_corrected": "2026-12-31T17:49:37.684384+00:00",
+      "human_reference": {
+        "status": "Re-encoded capture of HIST-04 view (distinct SHA-256 due to JPEG compression)",
+        "defect_description": "Exact historical upload reproducing anomaly_score=9.9427 and anomalous_area_ratio=1.0 (100.0%) in Case A of diagnostic brief.",
+        "digital_markup_present": "None on original input."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 9.9427,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 100.0,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.8802,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": true,
+        "primary_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+        "affected_area_pct": 4.4178,
+        "defective_mask_pixels": 52603,
+        "valid_inspection_pixels": 1190700,
+        "markup_detected": false,
+        "region_count": 8,
+        "regions": [
+          {
+            "region_id": 1,
+            "region_code": "D01",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 366,
+            "y": 117,
+            "width": 101,
+            "height": 70,
+            "area_px": 5051,
+            "affected_area_pct": 0.4242,
+            "detection_confidence": 0.9524,
+            "classification_confidence": 0.3026,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.176,
+            "visual_evidence": "FPN localisation peak 95.2%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (30.3% conditional confidence, P_normal=2.0%, runner-up 'Insuff Solder' at 17.6%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                366,
+                130
+              ],
+              [
+                384,
+                162
+              ],
+              [
+                417,
+                183
+              ],
+              [
+                442,
+                185
+              ],
+              [
+                460,
+                170
+              ],
+              [
+                466,
+                143
+              ],
+              [
+                446,
+                126
+              ],
+              [
+                390,
+                117
+              ]
+            ]
+          },
+          {
+            "region_id": 2,
+            "region_code": "D02",
+            "category_key": "insufficient_solder",
+            "defect_category": "Insufficient solder",
+            "short_label": "Insuff Solder",
+            "x": 283,
+            "y": 561,
+            "width": 294,
+            "height": 226,
+            "area_px": 30695,
+            "affected_area_pct": 2.5779,
+            "detection_confidence": 0.9503,
+            "classification_confidence": 0.793,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.0566,
+            "visual_evidence": "FPN localisation peak 95.0%; ROI classifier 'Insufficient solder' (79.3% conditional confidence, P_normal=0.8%, runner-up 'Solder Bridge' at 5.7%).",
+            "physical_cues": [
+              "Incomplete wetting or exposed pad area around terminal",
+              "Thin concave or starved solder fillet"
+            ],
+            "implications": "Elevated risk of intermittent electrical contact or mechanical joint fatigue under vibration/thermal cycling.",
+            "recommended_actions": [
+              "Inspect terminal wetting against IPC-A-610 criteria under magnification",
+              "Reflow or touch up joint with flux and controlled solder volume if confirmed"
+            ],
+            "contour_points": [
+              [
+                289,
+                592
+              ],
+              [
+                306,
+                723
+              ],
+              [
+                353,
+                775
+              ],
+              [
+                525,
+                775
+              ],
+              [
+                568,
+                746
+              ],
+              [
+                573,
+                686
+              ],
+              [
+                532,
+                623
+              ],
+              [
+                440,
+                739
+              ],
+              [
+                344,
+                650
+              ],
+              [
+                342,
+                564
+              ]
+            ]
+          },
+          {
+            "region_id": 3,
+            "region_code": "D03",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 525,
+            "y": 132,
+            "width": 55,
+            "height": 45,
+            "area_px": 1804,
+            "affected_area_pct": 0.1515,
+            "detection_confidence": 0.8734,
+            "classification_confidence": 0.2808,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.1324,
+            "visual_evidence": "FPN localisation peak 87.3%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (28.1% conditional confidence, P_normal=91.2%, runner-up 'Burn' at 13.2%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                527,
+                135
+              ],
+              [
+                527,
+                154
+              ],
+              [
+                546,
+                175
+              ],
+              [
+                565,
+                175
+              ],
+              [
+                578,
+                163
+              ],
+              [
+                579,
+                152
+              ],
+              [
+                568,
+                142
+              ],
+              [
+                541,
+                132
+              ]
+            ]
+          },
+          {
+            "region_id": 4,
+            "region_code": "D04",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 237,
+            "y": 134,
+            "width": 62,
+            "height": 65,
+            "area_px": 3032,
+            "affected_area_pct": 0.2546,
+            "detection_confidence": 0.8447,
+            "classification_confidence": 0.3977,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.2201,
+            "visual_evidence": "FPN localisation peak 84.5%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (39.8% conditional confidence, P_normal=44.8%, runner-up 'Insuff Solder' at 22.0%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                244,
+                137
+              ],
+              [
+                237,
+                151
+              ],
+              [
+                242,
+                176
+              ],
+              [
+                265,
+                196
+              ],
+              [
+                278,
+                198
+              ],
+              [
+                288,
+                194
+              ],
+              [
+                298,
+                177
+              ],
+              [
+                291,
+                150
+              ],
+              [
+                269,
+                135
+              ]
+            ]
+          },
+          {
+            "region_id": 5,
+            "region_code": "D05",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 638,
+            "y": 341,
+            "width": 76,
+            "height": 66,
+            "area_px": 3945,
+            "affected_area_pct": 0.3313,
+            "detection_confidence": 0.8329,
+            "classification_confidence": 0.3736,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Solder bridge",
+            "runner_up_confidence": 0.1708,
+            "visual_evidence": "FPN localisation peak 83.3%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (37.4% conditional confidence, P_normal=22.0%, runner-up 'Solder Bridge' at 17.1%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                659,
+                348
+              ],
+              [
+                639,
+                372
+              ],
+              [
+                640,
+                389
+              ],
+              [
+                673,
+                405
+              ],
+              [
+                705,
+                402
+              ],
+              [
+                713,
+                391
+              ],
+              [
+                709,
+                354
+              ],
+              [
+                680,
+                341
+              ]
+            ]
+          },
+          {
+            "region_id": 6,
+            "region_code": "D06",
+            "category_key": "insufficient_solder",
+            "defect_category": "Insufficient solder",
+            "short_label": "Insuff Solder",
+            "x": 7,
+            "y": 512,
+            "width": 53,
+            "height": 74,
+            "area_px": 2976,
+            "affected_area_pct": 0.2499,
+            "detection_confidence": 0.7231,
+            "classification_confidence": 0.4594,
+            "severity": "MEDIUM",
+            "color_hex": "#f97316",
+            "color_rgb": [
+              249,
+              115,
+              22
+            ],
+            "runner_up_category": "Burnt PCB / thermal damage",
+            "runner_up_confidence": 0.3514,
+            "visual_evidence": "FPN localisation peak 72.3%; ROI classifier 'Insufficient solder' (45.9% conditional confidence, P_normal=0.9%, runner-up 'Burn' at 35.1%).",
+            "physical_cues": [
+              "Incomplete wetting or exposed pad area around terminal",
+              "Thin concave or starved solder fillet"
+            ],
+            "implications": "Elevated risk of intermittent electrical contact or mechanical joint fatigue under vibration/thermal cycling.",
+            "recommended_actions": [
+              "Inspect terminal wetting against IPC-A-610 criteria under magnification",
+              "Reflow or touch up joint with flux and controlled solder volume if confirmed"
+            ],
+            "contour_points": [
+              [
+                19,
+                512
+              ],
+              [
+                8,
+                524
+              ],
+              [
+                7,
+                570
+              ],
+              [
+                15,
+                583
+              ],
+              [
+                26,
+                585
+              ],
+              [
+                55,
+                567
+              ],
+              [
+                59,
+                550
+              ],
+              [
+                39,
+                519
+              ]
+            ]
+          },
+          {
+            "region_id": 7,
+            "region_code": "D07",
+            "category_key": "unclassified",
+            "defect_category": "UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED",
+            "short_label": "Unclassified",
+            "x": 604,
+            "y": 471,
+            "width": 81,
+            "height": 54,
+            "area_px": 3111,
+            "affected_area_pct": 0.2613,
+            "detection_confidence": 0.6788,
+            "classification_confidence": 0.2278,
+            "severity": "REVIEW_REQUIRED",
+            "color_hex": "#f8fafc",
+            "color_rgb": [
+              248,
+              250,
+              252
+            ],
+            "runner_up_category": "Corrosion / oxidation",
+            "runner_up_confidence": 0.2137,
+            "visual_evidence": "FPN localisation peak 67.9%; ROI classifier 'UNCLASSIFIED ANOMALY \u2014 HUMAN REVIEW REQUIRED' (22.8% conditional confidence, P_normal=39.5%, runner-up 'Corrosion/Oxide' at 21.4%).",
+            "physical_cues": [
+              "Visual deviation flagged, but calibrated classifier confidence is below threshold"
+            ],
+            "implications": "Uncertain physical condition; could be an unseen defect class or domain variation.",
+            "recommended_actions": [
+              "Perform manual microscopic / IPC-A-610 verification before disposition."
+            ],
+            "contour_points": [
+              [
+                607,
+                485
+              ],
+              [
+                607,
+                511
+              ],
+              [
+                634,
+                524
+              ],
+              [
+                674,
+                518
+              ],
+              [
+                684,
+                506
+              ],
+              [
+                679,
+                494
+              ],
+              [
+                634,
+                472
+              ],
+              [
+                619,
+                472
+              ]
+            ]
+          },
+          {
+            "region_id": 8,
+            "region_code": "D08",
+            "category_key": "physical_damage",
+            "defect_category": "Physical board damage",
+            "short_label": "Physical Damage",
+            "x": 209,
+            "y": 439,
+            "width": 42,
+            "height": 67,
+            "area_px": 1989,
+            "affected_area_pct": 0.167,
+            "detection_confidence": 0.6003,
+            "classification_confidence": 0.5996,
+            "severity": "HIGH",
+            "color_hex": "#22d3ee",
+            "color_rgb": [
+              34,
+              211,
+              238
+            ],
+            "runner_up_category": "Insufficient solder",
+            "runner_up_confidence": 0.2475,
+            "visual_evidence": "FPN localisation peak 60.0%; ROI classifier 'Physical board damage' (60.0% conditional confidence, P_normal=12.7%, runner-up 'Insuff Solder' at 24.8%).",
+            "physical_cues": [
+              "Mechanical deformation, broken/bent lead or pin, cracked substrate, or gouged trace",
+              "Disrupted structural geometry relative to nominal board components"
+            ],
+            "implications": "Potential open/short circuit, mechanical mating failure, or structural weakness.",
+            "recommended_actions": [
+              "Inspect damaged area/pin geometry under magnification",
+              "Verify continuity and mechanical alignment before assembly"
+            ],
+            "contour_points": [
+              [
+                218,
+                439
+              ],
+              [
+                210,
+                450
+              ],
+              [
+                211,
+                474
+              ],
+              [
+                217,
+                489
+              ],
+              [
+                230,
+                502
+              ],
+              [
+                240,
+                505
+              ],
+              [
+                250,
+                497
+              ],
+              [
+                250,
+                469
+              ],
+              [
+                238,
+                451
+              ]
+            ]
+          }
+        ],
+        "inference_ms": 107.82
+      },
+      "false_positive_analysis": "Baseline emitted 100.0% mask across 945x1260 frame.",
+      "false_negative_analysis": "Matches HIST-04 localisation (4.42% area, det=0.95) consistently.",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "PARTIALLY CORRECT",
+      "verification_reason": "Reproduced original Case A (9.9427 / 100.0%) and confirmed repeatable 4.42% localisation with zero 100% mask collapse.",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-06_original.jpg",
+        "human_ref": "docs/validation/complete_history/assets/HIST-06_human_ref.jpg",
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-06_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-06_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-06_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-06_v2_mask.png",
+        "v2_crop": "docs/validation/complete_history/assets/HIST-06_v2_crop.png"
+      }
+    },
+    {
+      "image_id": "HIST-07",
+      "title": "Side-by-Side 817 Optocoupler Module \u2014 Missing Screw Terminals Collage",
+      "original_filename": "b8f556d6929d47259e5b039fa0aab9cd.jpg",
+      "sha256": "1b84d47129b6d80ff40fb616c08d8aef866404cb6fcc851a93f783830afa4b76",
+      "resolution": "1000x569",
+      "provenance": "User diagnostic submission / local SQLite history",
+      "date_tested_baseline": "2026-12-29 07:44:01.214272",
+      "date_tested_corrected": "2026-12-31T17:49:37.832885+00:00",
+      "human_reference": {
+        "status": "Illustrative side-by-side comparison collage (annotated 'Defect')",
+        "defect_description": "Composite screenshot showing original board (left) and highlighted missing V2 / IN3 screw terminals (right) inside unpopulated white silkscreen boxes.",
+        "digital_markup_present": "Red border, text labels 'Original Image' / 'Anomaly Detection', and existing orange boxes on right half."
+      },
+      "original_baseline": {
+        "model_version": "p55_pcb2_texture_ref (PatchCore multiscale_texture_v1)",
+        "anomaly_score": 16.6008,
+        "threshold": 1.8373,
+        "reliability_state": "anomalous",
+        "affected_area_pct": 100.0,
+        "region_count": 1,
+        "defect_classification": "None (generic uncalibrated distance only)"
+      },
+      "corrected_v2": {
+        "model_version": "pcb_defect_detector_v2",
+        "checkpoint_sha256": "dd68448b80ed5e11",
+        "image_defect_probability": 0.1404,
+        "defect_prob_threshold": 0.5677,
+        "anomaly_detected": false,
+        "primary_category": "Normal",
+        "affected_area_pct": 0.0,
+        "defective_mask_pixels": 0,
+        "valid_inspection_pixels": 569000,
+        "markup_detected": false,
+        "region_count": 0,
+        "regions": [],
+        "inference_ms": 50.38
+      },
+      "false_positive_analysis": "Baseline flagged 100.0% of composite graphic (score=16.6008).",
+      "false_negative_analysis": "v2 FPN scored max 0.1404 < 0.5677 -> 0 regions; supervised model did not treat thru-hole green terminal blocks missing on a composite diagram as SMD missing_component.",
+      "root_cause_modules": [
+        "backend/src/aegis/engines/features.py (low-res texture patch grid OOD on macro/blue PCBs)",
+        "backend/src/aegis/engines/spatial.py (fixed via max_plausible_area_ratio + contour rendering)",
+        "backend/src/aegis/engines/reliability.py (markup arrow exclusion + burn thermal saliency)",
+        "backend/src/aegis/engines/defect_classifier.py (Two-stage FPN 512px + 128px ROI classifier v2)"
+      ],
+      "verification_status": "INCORRECT",
+      "verification_reason": "Honest False Negative & Non-Standard Input: composite collage graphic falls outside single-board camera capture domain and missing thru-hole terminals were missed.",
+      "assets": {
+        "original": "docs/validation/complete_history/assets/HIST-07_original.jpg",
+        "human_ref": null,
+        "baseline_overlay": "docs/validation/complete_history/assets/HIST-07_baseline_overlay.png",
+        "v2_marked": "docs/validation/complete_history/assets/HIST-07_v2_marked.png",
+        "v2_heatmap": "docs/validation/complete_history/assets/HIST-07_v2_heatmap.png",
+        "v2_mask": "docs/validation/complete_history/assets/HIST-07_v2_mask.png",
+        "v2_crop": null
+      }
+    }
+  ]
+}

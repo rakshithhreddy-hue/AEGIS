@@ -98,6 +98,7 @@ export interface InspectionItem {
   human_review_recommended?: boolean;
   artifacts: {
     original: string | null;
+    marked?: string | null;
     heatmap: string | null;
     overlay: string | null;
     mask: string | null;

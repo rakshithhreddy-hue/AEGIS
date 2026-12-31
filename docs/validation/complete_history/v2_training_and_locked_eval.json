@@ -1,0 +1,306 @@
+{
+  "generated_at": "2026-12-31T17:35:44.240745+00:00",
+  "total_time_s": 1501.82,
+  "rss_memory_mb": 92.1,
+  "checkpoint_meta": {
+    "model_version": "pcb_defect_detector_v2",
+    "trained_at": "2026-12-31T17:34:22.730991+00:00",
+    "classes": [
+      "normal",
+      "burn",
+      "insufficient_solder",
+      "excess_solder",
+      "solder_bridge",
+      "solder_void",
+      "missing_component",
+      "shifted_component",
+      "physical_damage",
+      "oxidation"
+    ],
+    "seg_input_size": 512,
+    "roi_size": 128,
+    "seg_temperature": 1.0,
+    "roi_temperature": 1.05,
+    "val_defect_prob_threshold": 0.5677,
+    "val_normal_veto_threshold": 0.65,
+    "val_class_conf_threshold": 0.4,
+    "val_macro_f1": 0.7984,
+    "val_pixel_dice": 0.5085,
+    "stage1_meta": {
+      "val_pixel_dice": 0.5085,
+      "seg_temperature": 1.0,
+      "val_defect_prob_threshold": 0.5677,
+      "val_detection_cal": {
+        "method": "youden_j",
+        "threshold": 0.5677082538604736,
+        "youden_j": 0.5882,
+        "val_tpr": 0.6941,
+        "val_fpr": 0.1059,
+        "calibrated_on_validation": true
+      },
+      "train_images": 1008,
+      "val_images": 425
+    },
+    "stage2_meta": {
+      "val_macro_f1": 0.7984,
+      "roi_temperature": 1.05,
+      "val_normal_veto_threshold": 0.65,
+      "val_class_conf_threshold": 0.4,
+      "train_crop_count": 3840,
+      "val_crop_count": 1569
+    },
+    "checkpoint_sha256": "dd68448b80ed5e11b1e3f2c96149657e1c5c6fa56d35d27d64c1f9eb66220968"
+  },
+  "locked_test_roi_binary_metrics": {
+    "sample_count": 1480,
+    "normal_count": 390,
+    "anomaly_count": 1090,
+    "threshold": 0.5,
+    "auroc": 0.9846,
+    "average_precision": 0.9936,
+    "precision": 0.9565,
+    "recall": 0.9679,
+    "f1": 0.9622,
+    "fpr": 0.1231,
+    "fnr": 0.0321,
+    "tp": 1055,
+    "tn": 342,
+    "fp": 48,
+    "fn": 35,
+    "mean_latency_ms": null
+  },
+  "locked_test_per_class_report": {
+    "normal": {
+      "precision": 0.874384236453202,
+      "recall": 0.9102564102564102,
+      "f1-score": 0.8919597989949749,
+      "support": 390.0
+    },
+    "burn": {
+      "precision": 0.6904761904761905,
+      "recall": 0.8529411764705882,
+      "f1-score": 0.7631578947368421,
+      "support": 34.0
+    },
+    "insufficient_solder": {
+      "precision": 0.9183673469387755,
+      "recall": 0.8823529411764706,
+      "f1-score": 0.9,
+      "support": 204.0
+    },
+    "excess_solder": {
+      "precision": 0.8571428571428571,
+      "recall": 0.991304347826087,
+      "f1-score": 0.9193548387096774,
+      "support": 115.0
+    },
+    "solder_bridge": {
+      "precision": 0.8694029850746269,
+      "recall": 0.6996996996996997,
+      "f1-score": 0.7753743760399334,
+      "support": 333.0
+    },
+    "solder_void": {
+      "precision": 0.896551724137931,
+      "recall": 0.9285714285714286,
+      "f1-score": 0.9122807017543859,
+      "support": 28.0
+    },
+    "missing_component": {
+      "precision": 0.9558823529411765,
+      "recall": 0.8783783783783784,
+      "f1-score": 0.9154929577464789,
+      "support": 74.0
+    },
+    "shifted_component": {
+      "precision": 0.660377358490566,
+      "recall": 0.958904109589041,
+      "f1-score": 0.7821229050279329,
+      "support": 73.0
+    },
+    "physical_damage": {
+      "precision": 0.7209302325581395,
+      "recall": 0.6391752577319587,
+      "f1-score": 0.6775956284153005,
+      "support": 97.0
+    },
+    "oxidation": {
+      "precision": 0.4657534246575342,
+      "recall": 0.5151515151515151,
+      "f1-score": 0.4892086330935252,
+      "support": 132.0
+    },
+    "accuracy": 0.8121621621621622,
+    "macro avg": {
+      "precision": 0.7909268708870999,
+      "recall": 0.8256735264851578,
+      "f1-score": 0.8026547734519051,
+      "support": 1480.0
+    },
+    "weighted avg": {
+      "precision": 0.8211970123283673,
+      "recall": 0.8121621621621622,
+      "f1-score": 0.8121789120378611,
+      "support": 1480.0
+    }
+  },
+  "locked_test_confusion_matrix": [
+    [
+      355,
+      1,
+      6,
+      5,
+      7,
+      3,
+      2,
+      5,
+      6,
+      0
+    ],
+    [
+      2,
+      29,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1
+    ],
+    [
+      5,
+      2,
+      180,
+      7,
+      4,
+      0,
+      0,
+      6,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0,
+      114,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      21,
+      2,
+      7,
+      3,
+      233,
+      0,
+      1,
+      4,
+      12,
+      50
+    ],
+    [
+      0,
+      0,
+      2,
+      0,
+      0,
+      26,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      4,
+      0,
+      0,
+      2,
+      0,
+      0,
+      65,
+      3,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      70,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      3,
+      62,
+      27
+    ],
+    [
+      15,
+      7,
+      1,
+      0,
+      21,
+      0,
+      0,
+      14,
+      6,
+      68
+    ]
+  ],
+  "locked_test_classes": [
+    "normal",
+    "burn",
+    "insufficient_solder",
+    "excess_solder",
+    "solder_bridge",
+    "solder_void",
+    "missing_component",
+    "shifted_component",
+    "physical_damage",
+    "oxidation"
+  ],
+  "visa_pcb1_to_4_full_image_metrics": {
+    "sample_count": 120,
+    "normal_count": 60,
+    "anomaly_count": 60,
+    "threshold": 0.5677,
+    "auroc": 0.736,
+    "average_precision": 0.6471,
+    "precision": 0.6296,
+    "recall": 0.2833,
+    "f1": 0.3908,
+    "fpr": 0.1667,
+    "fnr": 0.7167,
+    "tp": 17,
+    "tn": 50,
+    "fp": 10,
+    "fn": 43,
+    "mean_latency_ms": 82.291
+  },
+  "visa_pcb1_to_4_pixel_metrics": {
+    "pixel_auroc": 0.7107,
+    "pixel_ap": 0.0995,
+    "pro_auc": 0.3632,
+    "iou": 0.046,
+    "dice": 0.0712
+  }
+}

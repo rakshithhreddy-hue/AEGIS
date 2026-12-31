@@ -153,4 +153,47 @@ export const api = {
     fetch(`${BASE}/benchmarks/${id}/apply-threshold`, { method: "POST" }).then(
       parseJson<ModelItem>
     ),
+
+  getHistoryRegister: () =>
+    fetch(`${BASE}/history/register`).then(
+      parseJson<{
+        generated_at?: string;
+        git_head?: string;
+        records: Array<{
+          image_id: string;
+          title: string;
+          original_filename: string;
+          sha256: string;
+          resolution: string;
+          verification_status: string;
+          verification_reason: string;
+          false_positive_analysis: string;
+          false_negative_analysis: string;
+          human_reference: { status: string; defect_description: string };
+          original_baseline: {
+            model_version: string;
+            anomaly_score: number | null;
+            threshold: number | null;
+            affected_area_pct: number | null;
+            region_count: number | null;
+            defect_classification: string;
+          };
+          corrected_v2: {
+            model_version: string;
+            image_defect_probability: number;
+            defect_prob_threshold: number;
+            primary_category: string;
+            affected_area_pct: number;
+            region_count: number;
+            markup_detected: boolean;
+            regions: Array<Record<string, unknown>>;
+          };
+          assets: Record<string, string | null>;
+        }>;
+      }>
+    ),
+  historyExportUrl: (imageId?: string) =>
+    imageId ? `${BASE}/history/export?image_id=${encodeURIComponent(imageId)}` : `${BASE}/history/export`,
+  historyAssetUrl: (imageId: string, kind: string) =>
+    `${BASE}/history/assets/${encodeURIComponent(imageId)}/${encodeURIComponent(kind)}`,
 };
