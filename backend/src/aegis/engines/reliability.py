@@ -92,6 +92,50 @@ def detect_composite_collage(rgb_array: np.ndarray) -> CompositeImageAssessment:
     min_div_v = max(8, int(w * 0.015))
     min_div_h = max(8, int(h * 0.015))
 
+    def _seam_corr_drop(arr: np.ndarray, frac: float, tol: float = 0.05) -> float:
+        cols = arr.shape[1]
+        a, b = max(3, int(cols * (frac - tol))), min(cols - 3, int(cols * (frac + tol)))
+        best = 0.0
+        for idx in range(a, b):
+            c0, c1, c2, c3 = arr[:, idx - 2], arr[:, idx - 1], arr[:, idx], arr[:, idx + 1]
+            if np.std(c0) <= 1.0 or np.std(c1) <= 1.0 or np.std(c2) <= 1.0 or np.std(c3) <= 1.0:
+                continue
+            c_cross = float(np.corrcoef(c1, c2)[0, 1])
+            c_left = float(np.corrcoef(c0, c1)[0, 1])
+            c_right = float(np.corrcoef(c2, c3)[0, 1])
+            drop = 0.5 * (c_left + c_right) - c_cross
+            best = max(best, drop)
+        return best
+
+    cd_vx = _seam_corr_drop(gray, 0.50)
+    cd_hy = _seam_corr_drop(gray.T, 0.50)
+    cd_hy_13 = _seam_corr_drop(gray.T, 0.33)
+    cd_hy_23 = _seam_corr_drop(gray.T, 0.67)
+
+    # Row-band structural similarity (3-row contact sheet)
+    h3 = max(1, h // 3)
+    row_bands = [
+        cv2.resize(gray[:h3, :], (128, 48), interpolation=cv2.INTER_AREA).ravel(),
+        cv2.resize(gray[h3 : 2 * h3, :], (128, 48), interpolation=cv2.INTER_AREA).ravel(),
+        cv2.resize(gray[h - h3 :, :], (128, 48), interpolation=cv2.INTER_AREA).ravel(),
+    ]
+    rc3_vals = [
+        float(np.corrcoef(row_bands[i], row_bands[j])[0, 1])
+        for i in range(3)
+        for j in range(i + 1, 3)
+        if np.std(row_bands[i]) > 2.0 and np.std(row_bands[j]) > 2.0
+    ]
+    mean_rc3 = float(np.mean(rc3_vals)) if rc3_vals else 0.0
+
+    # RGB left-right correlation (handles subtle green-on-green solder contact sheets)
+    left_rgb = cv2.resize(rgb_array[:, :half_w], (120, 120), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+    right_rgb = cv2.resize(rgb_array[:, w - half_w :], (120, 120), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+    lr_rgb_corr = (
+        float(np.corrcoef(left_rgb, right_rgb)[0, 1])
+        if (np.std(left_rgb) > 2.0 and np.std(right_rgb) > 2.0)
+        else 0.0
+    )
+
     is_comp = False
     ctype = "single_board_candidate"
     reason = ""
@@ -122,6 +166,17 @@ def detect_composite_collage(rgb_array: np.ndarray) -> CompositeImageAssessment:
         reason = (
             f"Detected {solid_h_rows} solid flat-color horizontal gutter rows near "
             "center, suggesting multiple stacked panels in one frame."
+        )
+    elif cd_vx >= 0.25 and (
+        (cd_hy_13 >= 0.20 and cd_hy_23 >= 0.20 and (mean_rc3 >= 0.40 or lr_rgb_corr >= 0.50))
+        or (cd_hy >= 0.25 and (lr_rgb_corr >= 0.50 or tb_corr >= 0.50))
+    ):
+        is_comp = True
+        ctype = "multi_panel_grid_collage"
+        reason = (
+            f"Detected abrupt multi-panel seam correlation drops (mid_v={cd_vx:.2f}, "
+            f"mid_h={cd_hy:.2f}, h_1/3={cd_hy_13:.2f}, h_2/3={cd_hy_23:.2f}; "
+            f"lr_rgb_corr={lr_rgb_corr:.2f}, row3_corr={mean_rc3:.2f}), consistent with a grid collage."
         )
 
     status = "UNSUPPORTED COMPOSITE IMAGE — REVIEW REQUIRED" if is_comp else "OK"

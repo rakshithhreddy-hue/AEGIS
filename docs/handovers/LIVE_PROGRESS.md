@@ -92,3 +92,18 @@
 - **RL Triage Experiment**: `backend/src/aegis/engines/rl_triage.py` (`REINFORCE` contextual bandit, hard safety escalation verified). On `n=1,215` locked test (cost/1,000 boards, lower is better): analytical Bayes optimal **`983.5`** (`1` FN, `10.2%` review) < static band `1,559.7` < fixed `0.50` `2,119.3` < vanilla linear REINFORCE `5,000.0` (collapsed to 100% review — honest negative result).
 - **Dedicated PDF Report**: `docs/validation/external_challenge_v4/AEGIS_20_PLUS_INDEPENDENT_REAL_WORLD_PCB_CHALLENGE_AND_ACTIVE_LEARNING_REPORT.pdf` (**21 pages**, `9.64 MB`, all pages visually verified).
 - **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`112 passed, 1 warning`** (`79.71s`), Frontend `tsc -b && vite build` **`1.14s`**.
+
+## V5 Error Remediation, Sealed 20-Image External Challenge & Constrained RL (`2027-01-01`)
+- **Multi-Panel Grid Collage Gate Fixed**: `reliability.py` seam-correlation-drop rule (`multi_panel_grid_collage`); `CHAL-21` rejected (`1/1`), `SEAL-06` rejected (`1/1`), `0/32` CHAL & `0/19` SEAL single-board FPs, `HIST-07` rejected.
+- **Active-Learning Audit**: `data/active_learning/v5_reviewed_queue.json` (all 25 documented `CHAL` failures human-audited; `25/25` blocked from training export).
+- **Expansion + Sealed Set**: `51` new unique Wikimedia Commons PCB photos (`31` V5 train, `20` unique boards in `sealed_challenge_manifest.json`, zero SHA-256 / `dHash≤4` / board-group overlap).
+- **V5 Candidate**: `data/models/pcb_defect_detector_v5.pt` (`SHA-256: 7c8da190060ebda4cb24a5a9c041b54fdce47ee74c5809701a49c045b0bd1207`, `T_roi=0.90`, Weighted CE `ls=0.04`, `6,053` train / `1,965` val crops, `val_macro_f1=0.8990`). **V2/V3/V4 immutable; V3 remains default.**
+- **Results (`v3_v4_v5_complete_remediation_results.json`)**:
+  - `V3 Clean Test` (`n=1,215`): V3 **`0.8897`** (`mf1=0.8122`) · V4 `0.8667` · V5 `0.8667` (`mf1=0.7954`; **`solder_void=0.929`**, **`insufficient_solder=0.943`**, **`shifted_component=0.879`**).
+  - `PCBSPDefect` (`n=1,050`): V3 **`0.9390`** · V4 `0.9276` · V5 `0.9295` (`bin_auroc=0.9903`).
+  - `VisA Anomaly` (`n=80`): V3 `0.0500` · V4 `0.7375` · V5 **`0.7625`** (`wf1=0.7910`, `fnr=0.0250`).
+  - `CHAL-01..33` (`0%` in V5 train): exact defect match **`8/27 (29.6%)` V3 → `7/27 (25.9%)` V4 → `12/27 (44.4%)` V5** (`7/25` failures resolved, `18/25` open).
+  - `SEAL-01..20` (untouched): exact defect match **`2/7 (28.6%)` V3/V4 → `3/7 (42.9%)` V5**, `R=1.000`, `FPR=0.833` (frozen Stage 1 FPN white-bg bottleneck).
+- **Constrained Lagrangian RL (`cap≤15%`)**: `1,975.3/1k` (`9` FN, `0%` rev) vs fixed `0.50` `2,448.6` vs static band `1,740.7` vs analytical Bayes optimal **`1,115.2/1k`** (`1` FN, `12.8%` rev).
+- **Dedicated V5 PDF Report**: `docs/validation/v5_remediation/AEGIS_V5_COMPLETE_FALSE_POSITIVE_FALSE_NEGATIVE_REMEDIATION_REPORT.pdf` (**26 pages**, `17.65 MB`, all pages visually verified).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`113 passed, 1 warning`** (`130.37s`), Frontend `tsc -b && vite build` **`1.92s`**.

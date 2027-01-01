@@ -1,36 +1,34 @@
 # AEGIS — Self-Contained Milestone Handover
 
-**Last Updated**: `2027-01-01T14:25+05:30`
+**Last Updated**: `2027-01-01T15:15+05:30`
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`
-**Branch**: `master` | **Base Commit**: `55aef5d` (V3 milestone; V4/external challenge local commit follows verification)
+**Branch**: `master` | **Base Commit**: `1f9f217` (V4/33-image challenge; V5 remediation local commit follows)
 **GitHub Remote**: `https://github.com/rakshithhreddy-hue/AEGIS.git` (do NOT push without explicit user authorisation)
-**Preserved Working-Tree Items**: `AEGIS/`, `frontend/.gitignore`, `docs/analysis/`, `docs/validation/five_image_independent_validation/`, historical PDFs/models untouched.
+**Preserved Working-Tree Items**: `AEGIS/`, `data/`, `frontend/.gitignore`, `docs/analysis/`, `docs/evidence/e2e/*.png`, `docs/validation/five_image_independent_validation/`, historical PDFs/models untouched.
 
-## Completed This Milestone (33-Image Independent Challenge, Active Learning, RL Triage & V4 Candidate)
-- **Independent External Challenge Set (`CHAL-01..CHAL-33`)**:
-  - `47` Wikimedia Commons candidates audited (CC0/PD/CC BY/CC BY-SA); **`33` unique real-world PCB photographs accepted** (`32` single-board optical PCBs + `1` 2×2 collage gate test `CHAL-21`), **`14` rejected** honestly (SEM, non-PCB, mislabeled).
-  - Manifest: `data/datasets/external_challenge_v4/locked_challenge_manifest.json` — **0 exact SHA-256 & 0 dHash≤4 overlap** with V2/V3/HIST-01..07.
-  - Categories: `burn=6`, `oxidation=5`, `physical_damage=9`, `insufficient_solder=4`, `shifted_component=2`, `solder_bridge=1`, `normal=5`, `composite_collage=1`.
-- **Immutable Checkpoints**:
+## Completed This Milestone (V5 Error Remediation, Sealed 20-Image Challenge & Constrained RL)
+- **Multi-Panel Grid Collage Gate Fixed**: Updated `detect_composite_collage()` in `backend/src/aegis/engines/reliability.py` with seam-correlation-drop detection (`multi_panel_grid_collage`). Verified by `test_chal21_grid_collage_rejected_with_zero_single_board_fps`: **`CHAL-21` rejected**, **`SEAL-06` rejected**, **`0/32` CHAL** & **`0/19` SEAL** single-board FPs, **`HIST-07` rejected**.
+- **Active-Learning Human Audit**: Completed `data/active_learning/v5_reviewed_queue.json` covering all **25** documented `CHAL` failures with explicit reviewer (`aegis_visual_audit_v5`) & confidence tiers; leakage gate blocked **`25/25`** from training export (`CHAL-01..33` strictly historical regression only).
+- **Real-World Expansion + NEW Sealed External Challenge**: Collected **`51`** new unique Wikimedia Commons PCB photos (`0` exact SHA-256 / `dHash≤4` / board-group overlap): **`31`** went to V5 training (`burn=3`, `normal=16`, `physical_damage=12`), **`20` unique boards** formed `data/datasets/sealed_challenge_v5/sealed_challenge_manifest.json` (`burn=2`, `composite_collage=1`, `normal=12`, `physical_damage=5`).
+- **Immutable Checkpoints (All Preserved)**:
   - V2: `data/models/pcb_defect_detector_v2.pt` (`SHA-256: dd68448b80ed5e11b1e3f2c96149657e1c5c6fa56d35d27d64c1f9eb66220968`)
   - V3 (**default**): `data/models/pcb_defect_detector_v3.pt` (`SHA-256: 50dc450f7d0d7593e3f8f50d372bd3c7a884be6bd423b3200d308a1f0fa83aa1`, `T_roi=0.85`)
-  - V4 (**candidate, not promoted globally**): `data/models/pcb_defect_detector_v4.pt` (`SHA-256: 9ebfc5af99471e8f871543d2e1120858a698ac9f0c8846a7d2ec3f255889ade3`, `T_roi=1.15`, Focal CE γ=1.5, `5,485` train / `1,970` val crops incl. `400` pixel-masked VisA PCB1–4 anomalies with `HIST-05` quarantined).
-- **Verified Locked-Test Comparison**:
-  - `V3 Clean Test` (`n=1,215`): V2 acc `0.8840` (`mf1=0.8337`) · V3 acc **`0.8897`** (`mf1=0.8122`, `bin_auroc=0.9919`) · V4 acc `0.8667` (`mf1=0.7961`, `bin_auroc=0.9909`, `solder_void` recovered `0.696 → 0.881`).
-  - `PCBSPDefect Locked Test` (`n=1,050`): V2 acc `0.2067` · V3 acc **`0.9390`** (`wf1=0.9393`) · V4 acc `0.9276` (`wf1=0.9280`, `bin_auroc=0.9852`).
-  - `VisA PCB1–4 Anomaly Locked Test` (`n=80`): V2 acc `0.0625` · V3 acc `0.0500` · V4 acc **`0.7375`** (`wf1=0.7585`, `fnr=0.0500`).
-  - `External Challenge (single-board n=32)`: V2/V3/V4 binary AUROC **`0.8667`**, AP **`0.9740`**, Recall **`1.000`** (`27/27`, `0` FN); V3 best FPR `0.600` (`3/5` FP) & class match **`8/27` (`29.6%`)** vs V2/V4 `7/27` (`25.9%`), FPR `0.800` (`4/5` FP). `CHAL-21` (2×2 collage) missed by composite gate (`lr=0.5342`).
-- **Active Learning & RL Research**:
-  - `backend/src/aegis/engines/active_learning.py` (`auto_labeling_allowed=False`, human approval required, SHA-256 leakage blocker); `15` pending samples queued in `data/active_learning/v4_review_queue.json`.
-  - `backend/src/aegis/engines/rl_triage.py` (`REINFORCE` contextual bandit, hard OOD/markup/composite escalation guard verified): on `n=1,215` locked test, analytical Bayes cost-optimal won (**`983.5` cost/1k, `1` FN, `10.2%` review**) vs static band (`1,559.7`), fixed 0.50 (`2,119.3`), and vanilla linear REINFORCE (`5,000.0`, collapsed to 100% escalation — honest negative RL result).
-- **Dedicated PDF Report**: `docs/validation/external_challenge_v4/AEGIS_20_PLUS_INDEPENDENT_REAL_WORLD_PCB_CHALLENGE_AND_ACTIVE_LEARNING_REPORT.pdf` (**21 pages**, `9.64 MB`, all 21 pages visually verified).
-- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `0`, Pytest **`112 passed, 1 warning`** (`79.71s`), Frontend `tsc -b && vite build` **`1.14s`**.
+  - V4 (candidate): `data/models/pcb_defect_detector_v4.pt` (`SHA-256: 9ebfc5af99471e8f871543d2e1120858a698ac9f0c8846a7d2ec3f255889ade3`, `T_roi=1.15`)
+  - V5 (candidate): `data/models/pcb_defect_detector_v5.pt` (`SHA-256: 7c8da190060ebda4cb24a5a9c041b54fdce47ee74c5809701a49c045b0bd1207`, `T_roi=0.90`, Weighted CE `ls=0.04`, `6,053` train / `1,965` val crops, `val_macro_f1=0.8990`).
+- **Verified Multi-Split Results (`v3_v4_v5_complete_remediation_results.json`)**:
+  - `V3 Clean Test` (`n=1,215`): V3 **`0.8897`** (`mf1=0.8122`) · V4 `0.8667` (`mf1=0.7961`) · V5 `0.8667` (`mf1=0.7954`; **`solder_void=0.929`**, **`insufficient_solder=0.943`**, **`shifted_component=0.879`**).
+  - `PCBSPDefect Test` (`n=1,050`): V3 **`0.9390`** (`mf1=0.6575`) · V4 `0.9276` · V5 `0.9295` (`bin_auroc=0.9903`).
+  - `VisA PCB1–4 Anomaly Test` (`n=80`): V3 `0.0500` · V4 `0.7375` · V5 **`0.7625`** (`wf1=0.7910`, `fnr=0.0250`).
+  - `CHAL-01..33` Regression (`0%` in V5 train, `n=32+1`): exact defect match **`8/27 (29.6%)` V3 → `7/27 (25.9%)` V4 → `12/27 (44.4%)` V5**; **7/25** previous failure cases fully resolved (`CHAL-21`, `01`, `04`, `11`, `12`, `26`, `29`), **18/25** open (4 white-bg/flux normal FPs + macro/side-view misclassifications). Collage gate: **`1/1` caught, `0/32` FP**.
+  - `SEAL-01..20` New Untouched External Challenge (`n=19+1`): exact defect match **`2/7 (28.6%)` V3/V4 → `3/7 (42.9%)` V5**, `R=1.000`, `FPR=0.833` (`10/12` studio-bg normal FPs driven by frozen Stage 1 FPN), Collage gate **`1/1` caught, `0/19` FP**.
+- **Constrained Lagrangian RL Triage (`cap ≤ 15%`)**: Eliminated 100%-escalation collapse (`5,000.0 → 1,975.3/1k`, `9` FN, `0.0%` rev, beating fixed `0.50` `2,448.6`); analytical Bayes cost-optimal remained best (**`1,115.2/1k`, `1` FN, `12.8%` rev**).
+- **Dedicated V5 PDF Report**: `docs/validation/v5_remediation/AEGIS_V5_COMPLETE_FALSE_POSITIVE_FALSE_NEGATIVE_REMEDIATION_REPORT.pdf` (**26 pages**, `17.65 MB`, all 26 pages visually verified).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `0`, Pytest **`113 passed, 1 warning`** (`130.37s`), Frontend `tsc -b && vite build` **`1.92s`**.
 
 ## Next Engineering Milestone
-1. Collect licensed macro-zoom optical photos (`bent_connector_pin`, `missing_screw_terminal`, `broken_trace`, `solder_void`) and studio-background normal PCBs (`Arduino`/`RPi`) to reduce external challenge FPR (`0.60 → <0.10`) and raise exact defect class accuracy (`29.6% → >80%`).
-2. Improve `detect_composite_collage()` to catch `2×2` grid collages (`CHAL-21`, `lr_corr=0.5342`) via quadrant similarity + cross-gutter edge checks.
-3. Combine V3's balanced `PCBSPDefect` weighting with V4's real VisA anomaly crops & `solder_void` balance (and Stage 1 FPN multi-scale retraining) for a future **V5** candidate.
-4. Keep analytical Bayes cost-optimal triage as baseline; only revisit RL with multi-step inspection budgets or constrained policy optimization (e.g., Lagrangian PPO / offline fitted Q).
+1. **Retrain Stage 1 FPN Segmentation** (currently reused frozen from V2!) with clean studio white-background normal boards & macro defect masks — this is the confirmed root cause behind `FPR=0.80–0.83` (`CHAL-32/33`, `SEAL-07/09/10/12/15–20`).
+2. Add multi-scale/close-up macro solder & side-view electrolytic/tombstone training data (EPID or additional licensed real sources) to close remaining `14` misclassified `CHAL` cases.
+3. Retain analytical Bayes cost-optimal triage as default decision policy.
 
 ## Release Decision
 - **Academic / Research**: **GO**

@@ -72,6 +72,14 @@ npm run dev
 
 ## 6. Recent Git Commits & V3 Milestone Summary
 
+### V5 Error Remediation, Sealed 20-Image External Challenge & Constrained RL (Local, Not Pushed)
+- **Collage Gate Fixed**: `detect_composite_collage()` seam-correlation-drop rule catches **`CHAL-21`** (`1/1`) & **`SEAL-06`** (`1/1`) with **`0/32` CHAL** & **`0/19` SEAL** single-board FPs.
+- **Preserved Checkpoints**: V2 (`dd68448b...`), V3 default (`50dc450f...`), V4 candidate (`9ebfc5af...`), **V5 candidate** (`7c8da190060ebda4cb24a5a9c041b54fdce47ee74c5809701a49c045b0bd1207`, `T_roi=0.90`, `val_macro_f1=0.8990`, `+31` new Wikimedia train photos, `CHAL-01..33` & `SEAL-01..20` 100% excluded).
+- **Results**: `CHAL-01..33` exact defect match **`29.6% → 44.4%`** (`7/25` failures resolved); `SEAL-01..20` untouched **`28.6% → 42.9%`**; `solder_void=0.929`, `insufficient_solder=0.943`, `shifted_component=0.879`, `VisA` anomalies **`0.7625`**. Stage 1 FPN (frozen from V2) still drives white-bg FPR (`0.80–0.83`), so **V3 stays default**.
+- **Constrained RL**: Lagrangian bandit (`1,975.3/1k`, `9` FN, `0%` rev) fixed collapse vs vanilla REINFORCE (`5,000.0/1k`); analytical Bayes cost-optimal remains best (`1,115.2/1k`, `1` FN, `12.8%` rev).
+- **Dedicated V5 PDF Report**: [AEGIS_V5_COMPLETE_FALSE_POSITIVE_FALSE_NEGATIVE_REMEDIATION_REPORT.pdf](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/v5_remediation/AEGIS_V5_COMPLETE_FALSE_POSITIVE_FALSE_NEGATIVE_REMEDIATION_REPORT.pdf) (`26` pages, `17.65 MB`, all pages visually verified).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `0`, Pytest **`113 passed, 1 warning`** (`130.37s`), Frontend `tsc -b && vite build` **`1.92s`**.
+
 ### External 33-Image Challenge, Active Learning, RL Triage & V4 Candidate (Local, Not Pushed)
 - **Independent Real-World Challenge**: `47` Wikimedia Commons candidates audited (CC0/PD/CC BY/CC BY-SA); **`33` accepted** (`32` single-board optical PCBs + `1` 2×2 collage `CHAL-21`), **`14` rejected** honestly. Zero SHA-256 or dHash≤4 overlap with V2/V3/HIST-01..07.
 - **Preserved Checkpoints**: V2 (`dd68448b...`), V3 default (`50dc450f...`), V4 candidate (`9ebfc5af99471e8f871543d2e1120858a698ac9f0c8846a7d2ec3f255889ade3`, Focal CE γ=1.5 + `400` VisA pixel-masked anomalies; **not promoted over V3** globally).

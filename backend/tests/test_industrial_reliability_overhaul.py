@@ -255,3 +255,26 @@ def test_composite_collage_gate_and_pin_inspector_regressions() -> None:
         assert pr.findings[0].defect_type == "bent_connector_pin"
         assert abs(pr.findings[0].x - 538) <= 30
         assert abs(pr.findings[0].y - 232) <= 30
+
+
+def test_chal21_grid_collage_rejected_with_zero_single_board_fps() -> None:
+    """V5 regression: Reject CHAL-21 3x2/grid solder collage while keeping 0/32 single-board FPs."""
+    import json
+
+    from aegis.engines.reliability import detect_composite_collage
+
+    root = Path(__file__).resolve().parents[2]
+    mf_p = root / "data" / "datasets" / "external_challenge_v4" / "locked_challenge_manifest.json"
+    if not mf_p.is_file():
+        return
+    mf = json.loads(mf_p.read_text(encoding="utf-8"))
+    for rec in mf["records"]:
+        img_p = root / rec["local_rel_path"]
+        if not img_p.is_file():
+            continue
+        rgb = np.array(Image.open(img_p).convert("RGB"), dtype=np.uint8)
+        cc = detect_composite_collage(rgb)
+        if rec["is_composite_challenge"]:
+            assert cc.is_composite is True, f"Missed collage {rec['challenge_id']}"
+        else:
+            assert cc.is_composite is False, f"False positive collage on {rec['challenge_id']}: {cc.reason}"
