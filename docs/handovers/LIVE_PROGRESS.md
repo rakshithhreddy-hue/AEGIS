@@ -107,3 +107,13 @@
 - **Constrained Lagrangian RL (`cap≤15%`)**: `1,975.3/1k` (`9` FN, `0%` rev) vs fixed `0.50` `2,448.6` vs static band `1,740.7` vs analytical Bayes optimal **`1,115.2/1k`** (`1` FN, `12.8%` rev).
 - **Dedicated V5 PDF Report**: `docs/validation/v5_remediation/AEGIS_V5_COMPLETE_FALSE_POSITIVE_FALSE_NEGATIVE_REMEDIATION_REPORT.pdf` (**26 pages**, `17.65 MB`, all pages visually verified).
 - **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`113 passed, 1 warning`** (`130.37s`), Frontend `tsc -b && vite build` **`1.92s`**.
+
+
+## V6 Milestone Checkpoint — `2027-01-01T17:20+05:30`
+- **Recovered** repo at `05d9ed1`, audited `149` Wikimedia hard-normal contact sheets (rejected `V6N-036` schematic), audited & rejected `V6D-01..03`, collected & audited `V6DF-018` (`oxidation`, `CC BY-SA 4.0`).
+- **Built** `pcb_unified_manifest_v6.json` (`81` hard normals: `65` train / `16` val) and `v6_sealed_manifest.json` (`19` untouched boards: `18` hard normals + `V6SEAL-19` oxidation). Zero leakage verified by `test_v6_pipeline_guards.py` (`4/4` pass).
+- **Trained V6** (`pcb_defect_detector_v6.pt`, `SHA-256: a0d7d274eb21adddd0b04e00186c8e8b03b76fa203ece0d6e2c9fb6f5b357dbb`) using disk-backed fp16 FPN shards (peak RSS `<= 894 MB`), fixing shard-order BatchNorm drift and HN loss collapse.
+- **Evaluated V3/V4/V5/V6 across all 8 domains**: VisA pixel AUROC `0.7107→0.9673`, AU-PRO `0.3632→0.7254`, `CHAL` FPR `0.800→0.200` (`4→1` FP), `SEAL` FPR `0.833→0.417` (`10→5` FP, `0` FN), `V6SEAL` FPR `0.833→0.444` (`15→8` FP, `0` FN), `HIST` Recall `0.833→1.000` (caught `HIST-05`).
+- **Built & verified archive**: `data/exports/AEGIS_ALL_DATA_AND_INSPECTION_IMAGES.zip` (`845.4 MB`, `13,644` entries, `integrity=OK`, `SHA-256: a2ae313a36e97db2ba0e957a181e0e9cc3dd8fa024ef3e3436218ec8b45d65d3`).
+- **Generated PDFs**: `AEGIS_V6_COMPLETE_PRECISION_RECALL_AND_LOCALISATION_REPORT.pdf` (`31` pp., `25.76 MB`) & `AEGIS_COMPLETE_DATA_ARCHIVE_INVENTORY_REPORT.pdf` (`2` pp., `78.2 KB`).
+- **Retained V3 as default production baseline** pending expanded real defect datasets to reach `FPR ≤ 5%` and exact defect `≥ 90%`.
