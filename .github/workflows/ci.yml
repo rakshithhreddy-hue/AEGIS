@@ -15,6 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install --no-deps -e backend
       - run: mkdir -p "$GITHUB_WORKSPACE/.cache/tmp"
       - run: ruff check backend/src backend/tests
