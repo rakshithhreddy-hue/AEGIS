@@ -72,6 +72,14 @@ npm run dev
 
 ## 6. Recent Git Commits & V3 Milestone Summary
 
+### External 33-Image Challenge, Active Learning, RL Triage & V4 Candidate (Local, Not Pushed)
+- **Independent Real-World Challenge**: `47` Wikimedia Commons candidates audited (CC0/PD/CC BY/CC BY-SA); **`33` accepted** (`32` single-board optical PCBs + `1` 2×2 collage `CHAL-21`), **`14` rejected** honestly. Zero SHA-256 or dHash≤4 overlap with V2/V3/HIST-01..07.
+- **Preserved Checkpoints**: V2 (`dd68448b...`), V3 default (`50dc450f...`), V4 candidate (`9ebfc5af99471e8f871543d2e1120858a698ac9f0c8846a7d2ec3f255889ade3`, Focal CE γ=1.5 + `400` VisA pixel-masked anomalies; **not promoted over V3** globally).
+- **Results**: External single-board `n=32`: AUROC **`0.8667`**, AP **`0.9740`**, Recall **`1.000`** (`0` FN), V3 FPR `0.600` (`8/27` class match) vs V2/V4 FPR `0.800` (`7/27`). V4 recovered `solder_void` (`0.696→0.881`) and `VisA` anomalies (`0.050→0.738`), while V3 remained strongest on `v3_clean_test` (`0.890` vs `0.867`) & `PCBSPDefect` (`0.939` vs `0.928`).
+- **Active Learning & RL**: `active_learning.py` (human-review-only, no auto-labeling, leakage blocker) + `rl_triage.py` (contextual-bandit REINFORCE; analytical Bayes cost-optimal `983.5/1k` beat linear REINFORCE `5,000.0/1k` — honest negative result).
+- **Dedicated PDF Report**: [AEGIS_20_PLUS_INDEPENDENT_REAL_WORLD_PCB_CHALLENGE_AND_ACTIVE_LEARNING_REPORT.pdf](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/external_challenge_v4/AEGIS_20_PLUS_INDEPENDENT_REAL_WORLD_PCB_CHALLENGE_AND_ACTIVE_LEARNING_REPORT.pdf) (`21` pages, `9.64 MB`, visually verified).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `0`, Pytest **`112 passed, 1 warning`** (`79.71s`), Frontend `tsc -b && vite build` **`1.14s`**.
+
 ### V3 Error Remediation Milestone (Local, Not Pushed)
 - **Checkpoint**: `data/models/pcb_defect_detector_v3.pt` (`SHA-256: 50dc450f7d0d7593e3f8f50d372bd3c7a884be6bd423b3200d308a1f0fa83aa1`, `T_roi=0.85`, Stage 1 reused from `pcb_defect_detector_v2.pt`).
 - **Locked Evaluation**:

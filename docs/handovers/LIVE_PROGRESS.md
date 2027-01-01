@@ -79,3 +79,16 @@
 - **UI & API Integration**: `defect_classifier.py` prefers `v3→v2→v1`; `routes.py` serves `image_history_register_v3.json`; `App.tsx` displays V3 model/confidence, composite collage rejection reason, experimental pin findings, thermal override/disagreement provenance, and V3 Validation History Register column + `v3_marked` viewer.
 - **PDF Report**: `docs/validation/complete_history/AEGIS_V3_ERROR_REMEDIATION_AND_VALIDATION_REPORT.pdf` (9 pages, all visually inspected, fixed confusion-matrix header collisions & split disclosures).
 - **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`110 passed, 1 warning`** (`93.40s`), Frontend `tsc -b && vite build` **`1.03s`**.
+
+## External 33-Image Challenge, Active Learning, RL Triage & V4 Candidate (`2027-01-01`)
+- **Independent Real-World Challenge Set**: `47` Wikimedia Commons candidates audited (CC0/PD/CC BY/CC BY-SA); **`33` accepted** (`32` single-board optical PCBs + `1` 2×2 collage gate test `CHAL-21`), **`14` rejected** honestly. Manifest: `data/datasets/external_challenge_v4/locked_challenge_manifest.json` (`0` exact SHA-256 & `0` dHash≤4 overlap with V2/V3/HIST-01..07).
+- **V4 Candidate Checkpoint**: `data/models/pcb_defect_detector_v4.pt` (`SHA-256: 9ebfc5af99471e8f871543d2e1120858a698ac9f0c8846a7d2ec3f255889ade3`, `T_roi=1.15`, Focal CE `gamma=1.5`, `5,485` train / `1,970` val crops incl. `400` pixel-masked VisA PCB1–4 anomalies; `HIST-05` quarantined). **V2 & V3 preserved immutable; V3 remains default.**
+- **Multi-Domain Locked Evaluation** (`v2_v3_v4_external_challenge_results.json`):
+  - `V3 Clean Test` (`n=1,215`): V2 `0.8840` (`mf1=0.8337`) · V3 **`0.8897`** (`mf1=0.8122`) · V4 `0.8667` (`mf1=0.7961`; **`solder_void` recovered `0.696 → 0.881`**).
+  - `PCBSPDefect Test` (`n=1,050`): V2 `0.2067` · V3 **`0.9390`** (`wf1=0.9393`) · V4 `0.9276` (`wf1=0.9280`, `bin_auroc=0.9852`).
+  - `VisA PCB1–4 Anomaly Test` (`n=80`): V2 `0.0625` · V3 `0.0500` · V4 **`0.7375`** (`wf1=0.7585`, `fnr=0.0500`).
+  - `External Challenge (single-board n=32)`: V2/V3/V4 binary AUROC **`0.8667`**, AP **`0.9740`**, Recall **`1.000`** (`27/27`, `0` FN); V3 FPR `0.600` (`8/27` exact class) vs V2/V4 FPR `0.800` (`7/27` exact class). `CHAL-21` 2×2 collage missed (`lr_corr=0.5342`).
+- **Active Learning Engine**: `backend/src/aegis/engines/active_learning.py` (`auto_labeling_allowed=False`, human approval required, SHA-256 leakage blocker); `15` pending samples saved to `data/active_learning/v4_review_queue.json`.
+- **RL Triage Experiment**: `backend/src/aegis/engines/rl_triage.py` (`REINFORCE` contextual bandit, hard safety escalation verified). On `n=1,215` locked test (cost/1,000 boards, lower is better): analytical Bayes optimal **`983.5`** (`1` FN, `10.2%` review) < static band `1,559.7` < fixed `0.50` `2,119.3` < vanilla linear REINFORCE `5,000.0` (collapsed to 100% review — honest negative result).
+- **Dedicated PDF Report**: `docs/validation/external_challenge_v4/AEGIS_20_PLUS_INDEPENDENT_REAL_WORLD_PCB_CHALLENGE_AND_ACTIVE_LEARNING_REPORT.pdf` (**21 pages**, `9.64 MB`, all pages visually verified).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`112 passed, 1 warning`** (`79.71s`), Frontend `tsc -b && vite build` **`1.14s`**.
