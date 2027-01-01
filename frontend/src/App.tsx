@@ -588,6 +588,10 @@ export default function App() {
                       if (!just) return null;
                       const ood = just.domain_shift as Record<string, unknown> | undefined;
                       const mk = just.markup_contamination as Record<string, unknown> | undefined;
+                      const comp = just.composite_check as Record<string, unknown> | undefined;
+                      const pinInsp = prov?.pin_inspection as Record<string, unknown> | undefined;
+                      const pinFindings = (pinInsp?.findings as Array<Record<string, unknown>> | undefined) ?? [];
+                      const clfInfo = prov?.v2_defect_analysis as Record<string, unknown> | undefined;
                       const area = just.area_estimation as Record<string, unknown> | undefined;
                       const regionsList = (just.region_assessments as Array<Record<string, unknown>> | undefined) ?? [];
                       return (
@@ -605,9 +609,22 @@ export default function App() {
                             <strong style={{ fontSize: 13 }}>
                               Operational Verdict: {String(just.verdict ?? "REVIEW_REQUIRED")}
                             </strong>
+                            {clfInfo?.model_version ? (
+                              <span className="tag" style={{ fontSize: 11, color: "#38bdf8", borderColor: "#38bdf8" }}>
+                                {String(clfInfo.model_version)}
+                                {typeof clfInfo.image_defect_probability === "number"
+                                  ? ` · ${(clfInfo.image_defect_probability * 100).toFixed(1)}%`
+                                  : ""}
+                              </span>
+                            ) : null}
                             <span className="tag" style={{ fontSize: 11 }}>
                               {String(just.score_calibration_status ?? "uncalibrated_distance")}
                             </span>
+                            {Boolean(comp?.is_composite) && (
+                              <span className="tag" style={{ fontSize: 11, color: "var(--red)", borderColor: "var(--red)" }}>
+                                UNSUPPORTED COMPOSITE IMAGE
+                              </span>
+                            )}
                             {Boolean(ood?.ood_detected) && (
                               <span className="tag" style={{ fontSize: 11, color: "var(--amber)", borderColor: "var(--amber)" }}>
                                 OUT-OF-DOMAIN SHIFT
@@ -616,6 +633,11 @@ export default function App() {
                             {Boolean(mk?.markup_detected) && (
                               <span className="tag" style={{ fontSize: 11, color: "var(--amber)", borderColor: "var(--amber)" }}>
                                 MARKUP CONTAMINATION
+                              </span>
+                            )}
+                            {pinFindings.length > 0 && (
+                              <span className="tag" style={{ fontSize: 11, color: "#22d3ee", borderColor: "#22d3ee" }}>
+                                PIN DEFECT ({pinFindings.length}, EXPERIMENTAL)
                               </span>
                             )}
                             {area && area.area_reliable === false && (
@@ -630,12 +652,38 @@ export default function App() {
                           <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.45 }}>
                             {String(just.summary ?? "")}
                           </div>
+                          {Boolean(comp?.is_composite) && Boolean(comp?.reason) && (
+                            <div style={{ marginTop: 6, fontSize: 11.5, color: "var(--red)" }}>
+                              <strong>Composite Collage Check:</strong> {String(comp?.reason)}
+                            </div>
+                          )}
+                          {pinFindings.length > 0 && (
+                            <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
+                              {pinFindings.map((pf, idx) => (
+                                <div
+                                  key={String(pf.finding_id ?? idx)}
+                                  style={{
+                                    fontSize: 11.5,
+                                    padding: "6px 9px",
+                                    borderRadius: 6,
+                                    background: "rgba(34, 211, 238, 0.08)",
+                                    border: "1px solid rgba(34, 211, 238, 0.35)",
+                                  }}
+                                >
+                                  <strong>{String(pf.finding_id ?? `PIN-${idx + 1}`)} (EXPERIMENTAL)</strong>{" "}
+                                  — {String(pf.defect_type ?? "pin_defect")} at ({String(pf.x)}, {String(pf.y)},{" "}
+                                  {String(pf.width)}×{String(pf.height)} px): {String(pf.evidence ?? "")}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           {regionsList.length > 0 && (
                             <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
                               {regionsList.slice(0, 5).map((ra) => {
                                 const rid = Number(ra.region_id);
                                 const isSel = selectedRegionId === rid;
                                 const colorHex = String(ra.color_hex ?? "#f8fafc");
+                                const disagreed = Boolean(ra.model_disagreement);
                                 return (
                                   <div
                                     key={String(ra.region_id)}
@@ -649,7 +697,7 @@ export default function App() {
                                       border: isSel ? `1px solid ${colorHex}` : "1px solid rgba(255,255,255,0.07)",
                                     }}
                                   >
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2, flexWrap: "wrap" }}>
                                       <span
                                         style={{
                                           width: 9,
@@ -661,6 +709,19 @@ export default function App() {
                                       />
                                       <strong>{String(ra.region_code ?? `R${rid}`)}</strong>
                                       <span>— {String(ra.defect_category ?? "")}</span>
+                                      {typeof ra.classification_confidence === "number" && (
+                                        <span style={{ color: "var(--muted)" }}>
+                                          ({(ra.classification_confidence * 100).toFixed(1)}%)
+                                        </span>
+                                      )}
+                                      {disagreed && (
+                                        <span
+                                          className="tag"
+                                          style={{ fontSize: 10, color: "var(--amber)", borderColor: "var(--amber)", padding: "1px 5px" }}
+                                        >
+                                          THERMAL OVERRIDE / DISAGREEMENT
+                                        </span>
+                                      )}
                                       <span style={{ marginLeft: "auto", color: "var(--muted)" }}>
                                         {String(ra.area_px)} px ({Number(ra.area_pct ?? 0).toFixed(2)}%)
                                       </span>
@@ -668,6 +729,11 @@ export default function App() {
                                     <div style={{ color: "var(--muted)" }}>
                                       {String(ra.location)} · {String(ra.observation)}
                                     </div>
+                                    {disagreed && Boolean(ra.override_reason) && (
+                                      <div style={{ color: "var(--amber)", marginTop: 2 }}>
+                                        {String(ra.override_reason)}
+                                      </div>
+                                    )}
                                     <div style={{ color: "var(--muted)", marginTop: 2 }}>
                                       <em>{String(ra.recommendation)}</em>
                                     </div>
@@ -1040,39 +1106,58 @@ export default function App() {
                               <th>ID</th>
                               <th>Image</th>
                               <th>Baseline</th>
-                              <th>Corrected v2</th>
+                              <th>V2</th>
+                              <th>V3 + Safety Gates</th>
                               <th>Verification</th>
                               <th>Actions</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {histRegister.map((hr) => (
-                              <tr
-                                key={hr.image_id}
-                                className={selectedHist?.image_id === hr.image_id ? "row-selected" : undefined}
-                              >
-                                <td className="mono">{hr.image_id}</td>
-                                <td>
-                                  <div style={{ fontWeight: 600 }}>{hr.title}</div>
-                                  <div className="muted" style={{ fontSize: 11 }}>{hr.original_filename} · {hr.resolution}</div>
-                                </td>
-                                <td className="mono">
-                                  {hr.original_baseline.affected_area_pct ?? "—"}% ({hr.original_baseline.anomaly_score ?? "—"})
-                                </td>
-                                <td className="mono">
-                                  {hr.corrected_v2.affected_area_pct.toFixed(2)}% · {hr.corrected_v2.primary_category}
-                                </td>
-                                <td><strong>{hr.verification_status}</strong></td>
-                                <td className="row-actions">
-                                  <button className="btn btn-sm" onClick={() => setActiveHistId(hr.image_id)}>
-                                    Inspect
-                                  </button>
-                                  <a className="btn btn-sm" href={api.historyExportUrl(hr.image_id)} target="_blank" rel="noreferrer">
-                                    JSON
-                                  </a>
-                                </td>
-                              </tr>
-                            ))}
+                            {histRegister.map((hr) => {
+                              const v3r = hr.v3_remediation;
+                              const v3Top = v3r?.regions?.[0];
+                              const v3TopLabel = v3Top
+                                ? String(v3Top.short_label ?? v3Top.raw_roi_top_category ?? "Unclassified")
+                                : v3r?.composite_check?.is_composite
+                                  ? "COMPOSITE REJECTED"
+                                  : "none";
+                              const v3PinCnt = v3r?.pin_inspection?.defects_found ?? 0;
+                              return (
+                                <tr
+                                  key={hr.image_id}
+                                  className={selectedHist?.image_id === hr.image_id ? "row-selected" : undefined}
+                                >
+                                  <td className="mono">
+                                    {hr.image_id}
+                                    {hr.is_duplicate_of_hist04 ? "*" : ""}
+                                  </td>
+                                  <td>
+                                    <div style={{ fontWeight: 600 }}>{hr.title}</div>
+                                    <div className="muted" style={{ fontSize: 11 }}>{hr.original_filename} · {hr.resolution}</div>
+                                  </td>
+                                  <td className="mono">
+                                    {hr.original_baseline.affected_area_pct ?? "—"}% ({hr.original_baseline.anomaly_score ?? "—"})
+                                  </td>
+                                  <td className="mono">
+                                    {hr.corrected_v2.affected_area_pct.toFixed(2)}% · {hr.corrected_v2.primary_category}
+                                  </td>
+                                  <td className="mono">
+                                    {v3r
+                                      ? `${v3r.affected_area_pct.toFixed(2)}% · ${v3TopLabel}${v3PinCnt > 0 ? ` · PIN=${v3PinCnt}` : ""}`
+                                      : "—"}
+                                  </td>
+                                  <td><strong>{v3r?.status_label ?? hr.verification_status}</strong></td>
+                                  <td className="row-actions">
+                                    <button className="btn btn-sm" onClick={() => setActiveHistId(hr.image_id)}>
+                                      Inspect
+                                    </button>
+                                    <a className="btn btn-sm" href={api.historyExportUrl(hr.image_id)} target="_blank" rel="noreferrer">
+                                      JSON
+                                    </a>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1086,7 +1171,9 @@ export default function App() {
                               {selectedHist.image_id}: {selectedHist.title}
                             </h3>
                             <div className="muted" style={{ fontSize: 11.5 }}>
-                              SHA-256: <span className="mono">{selectedHist.sha256}</span> · Status: <strong>{selectedHist.verification_status}</strong>
+                              SHA-256: <span className="mono">{selectedHist.sha256}</span> · Status:{" "}
+                              <strong>{selectedHist.v3_remediation?.status_label ?? selectedHist.verification_status}</strong>
+                              {selectedHist.is_duplicate_of_hist04 ? " · Duplicate/re-encoded of HIST-04" : ""}
                             </div>
                           </div>
                         </div>
@@ -1115,15 +1202,33 @@ export default function App() {
                             </div>
                           )}
                           <div>
-                            <div className="compare-pane-label">Corrected v2 Marked ({selectedHist.corrected_v2.affected_area_pct}%)</div>
+                            <div className="compare-pane-label">Frozen V2 Marked ({selectedHist.corrected_v2.affected_area_pct}%)</div>
                             <div className="viewer-frame" style={{ minHeight: 180 }}>
-                              <img src={api.historyAssetUrl(selectedHist.image_id, "v2_marked")} alt="Corrected v2" />
+                              <img src={api.historyAssetUrl(selectedHist.image_id, "v2_marked")} alt="Frozen V2" />
                             </div>
                           </div>
+                          {selectedHist.assets.v3_marked && selectedHist.v3_remediation && (
+                            <div>
+                              <div className="compare-pane-label">
+                                V3 Marked ({selectedHist.v3_remediation.affected_area_pct.toFixed(2)}%)
+                              </div>
+                              <div className="viewer-frame" style={{ minHeight: 180 }}>
+                                <img src={api.historyAssetUrl(selectedHist.image_id, "v3_marked")} alt="V3 Marked" />
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         <div style={{ fontSize: 12.5, lineHeight: 1.5, color: "var(--muted)" }}>
                           <div><strong>Human Reference:</strong> {selectedHist.human_reference.defect_description} ({selectedHist.human_reference.status})</div>
+                          {selectedHist.v3_remediation?.composite_check && (
+                            <div>
+                              <strong>Composite Gate:</strong> {selectedHist.v3_remediation.composite_check.status_label} (lr_corr={selectedHist.v3_remediation.composite_check.left_right_correlation})
+                              {selectedHist.v3_remediation.pin_inspection
+                                ? ` · Pin Inspector (EXP): ${selectedHist.v3_remediation.pin_inspection.defects_found} finding(s)`
+                                : ""}
+                            </div>
+                          )}
                           <div><strong>False Positives:</strong> {selectedHist.false_positive_analysis}</div>
                           <div><strong>False Negatives:</strong> {selectedHist.false_negative_analysis}</div>
                           <div><strong>Verification Reason:</strong> {selectedHist.verification_reason}</div>

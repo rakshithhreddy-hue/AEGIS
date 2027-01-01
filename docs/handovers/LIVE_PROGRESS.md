@@ -64,5 +64,18 @@
   - Added `backend/tests/test_phase21.py`; `scripts/verify_all.ps1`: **EXIT 0** — Ruff `All checks passed!`, Pytest **`47 passed, 1 warning`** (`35.57s`), Frontend build **`964ms`**.
 
 ## Next Recommended Tasks
-1. Verify `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
-2. Evaluate a second VisA category (e.g., `pcb2` or `candle`) from `data/datasets/VisA_20220922.tar` to test generalisation beyond PCB1 when RAM permits.
+1. Collect/augment clean real `solder_void`, `burn`, and `physical_damage` crops to recover `v3_clean_test` macro F1 (`0.8337 → 0.8122`) while preserving `PCBSPDefect` accuracy (`93.90%`).
+2. Add internal/full-bleed connector-pin defect supervision to address `geometric_pin_row_v1`'s dark-margin limitation (`pcb3: 0/20`).
+3. Re-evaluate `resnet18_v1` (`AEGIS-REQ-07`, `DEF-010`) only when free RAM exceeds `2.0 GB`.
+
+## V3 Error Remediation Milestone (`2027-01-01`, Phase 13 Baseline Preserved)
+- **Model**: `data/models/pcb_defect_detector_v3.pt` (`SHA-256: 50dc450f7d0d7593e3f8f50d372bd3c7a884be6bd423b3200d308a1f0fa83aa1`, `T_roi=0.85`, Stage 1 reused from `pcb_defect_detector_v2.pt`, `val_pixel_dice=0.5085`).
+- **Training & Dataset**: `pcb_unified_manifest_v3.json` quarantined `214` synthetic cutout images, added `PCBSPDefect` (Zenodo `23307359`, CC BY 4.0: `train=1,179`, `val=1,179`, `test=3,519`), clean solder (`train=3,614`, `val=686`, `test=695`), excluded `visa_pcb2/val/anomaly/000.JPG` (`HIST-05`, `dHash=0`). Stage 2 val macro F1: **`0.9205`** (`4,493/1,890` crops) vs V2 `0.7984` (`3,840/1,569` crops — different val sets).
+- **Locked Test Results** (`v2_vs_v3_locked_comparison.json`):
+  - `V3 Clean Test` (`n=1,215`): V2 acc `0.8840` / macro F1 `0.8337` / weighted F1 `0.8821` / bin AUROC `0.9890` → V3 acc **`0.8897`** `[0.8709, 0.9061]` / macro F1 `0.8122` / weighted F1 **`0.8876`** / bin AUROC **`0.9919`** / bin F1 **`0.9763`**. `solder_bridge → oxidation`: **`6 → 0`** (was **`50`** on V2 original locked test `n=1,480`, `44` in quarantined cutouts).
+  - `PCBSPDefect Locked Test` (`n=1,050`, 7 balanced classes): V2 acc `0.2067` / weighted F1 `0.1839` / 10-cls F1 `0.1287` → V3 acc **`0.9390`** `[0.9229, 0.9520]` / weighted F1 **`0.9393`** / 10-cls F1 **`0.6575`** / bin AUROC **`0.9822`**. `solder_bridge → oxidation`: **`4 → 1`**.
+  - `Quarantined Cutout Test` (`n=253`): V2 acc `0.5178` → V3 acc `0.3676` (expected drop of synthetic cutout memorization).
+- **HIST-01..07**: `HIST-01` D01 `solder_bridge` `63.45%`; `HIST-02` markup excluded; `HIST-03` raw ROI `burn` `81.23%` agrees with `14.83%` thermal saliency; `HIST-04` D01 `solder_bridge` `53.85%`; `HIST-05` bent pin caught `(533,234)` (experimental); `HIST-06` duplicate of `HIST-04`; `HIST-07` rejected as `UNSUPPORTED COMPOSITE IMAGE — REVIEW REQUIRED` (`lr_corr=0.8461`).
+- **UI & API Integration**: `defect_classifier.py` prefers `v3→v2→v1`; `routes.py` serves `image_history_register_v3.json`; `App.tsx` displays V3 model/confidence, composite collage rejection reason, experimental pin findings, thermal override/disagreement provenance, and V3 Validation History Register column + `v3_marked` viewer.
+- **PDF Report**: `docs/validation/complete_history/AEGIS_V3_ERROR_REMEDIATION_AND_VALIDATION_REPORT.pdf` (9 pages, all visually inspected, fixed confusion-matrix header collisions & split disclosures).
+- **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `All checks passed!`, Pytest **`110 passed, 1 warning`** (`93.40s`), Frontend `tsc -b && vite build` **`1.03s`**.

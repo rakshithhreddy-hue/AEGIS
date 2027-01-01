@@ -926,7 +926,7 @@ class SupervisedPCBDefectDetectorV2:
 
 
 class _DefectClassifierCache:
-    """Thread-safe lazy loader preferring v2 two-stage detector if present, else v1."""
+    """Thread-safe lazy loader preferring v3 clean detector, then v2, then v1."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -934,13 +934,20 @@ class _DefectClassifierCache:
         self._instance: SupervisedPCBDefectDetector | SupervisedPCBDefectDetectorV2 | None = None
 
     def get(self, settings: Settings) -> SupervisedPCBDefectDetector | SupervisedPCBDefectDetectorV2 | None:
+        ckpt_v3 = ensure_within_root(
+            settings.models_dir / "pcb_defect_detector_v3.pt", root=settings.root
+        )
         ckpt_v2 = ensure_within_root(
             settings.models_dir / "pcb_defect_detector_v2.pt", root=settings.root
         )
         ckpt_v1 = ensure_within_root(
             settings.models_dir / "pcb_defect_classifier_v1.pt", root=settings.root
         )
-        target = ckpt_v2 if ckpt_v2.is_file() else (ckpt_v1 if ckpt_v1.is_file() else None)
+        target = (
+            ckpt_v3
+            if ckpt_v3.is_file()
+            else (ckpt_v2 if ckpt_v2.is_file() else (ckpt_v1 if ckpt_v1.is_file() else None))
+        )
         if target is None:
             return None
         with self._lock:
@@ -948,7 +955,7 @@ class _DefectClassifierCache:
                 return self._instance
             self._instance = (
                 SupervisedPCBDefectDetectorV2(target)
-                if target == ckpt_v2
+                if target in (ckpt_v3, ckpt_v2)
                 else SupervisedPCBDefectDetector(target)
             )
             self._path = target

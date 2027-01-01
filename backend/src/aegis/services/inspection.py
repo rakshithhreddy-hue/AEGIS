@@ -22,6 +22,7 @@ from aegis.engines.novelty import (
     check_novelty_calibration_compatibility,
     evaluate_novelty_warning,
 )
+from aegis.engines.pin_inspector import inspect_header_pins
 from aegis.engines.preprocessing import inverse_map_score_map, preprocess_image
 from aegis.engines.quality import QualityConfig, assess_image_quality
 from aegis.engines.reliability import (
@@ -29,6 +30,7 @@ from aegis.engines.reliability import (
     build_inspection_justification,
     build_markup_exclusion_mask,
     compute_burn_saliency_mask,
+    detect_composite_collage,
     detect_markup_contamination,
 )
 from aegis.engines.spatial import (
@@ -135,6 +137,12 @@ def run_inspection(
 
     markup_assessment = detect_markup_contamination(ingested.rgb_array)
     markup_exclude = build_markup_exclusion_mask(ingested.rgb_array, markup_assessment)
+    composite_assessment = detect_composite_collage(ingested.rgb_array)
+    pin_result = (
+        None
+        if composite_assessment.is_composite
+        else inspect_header_pins(ingested.rgb_array)
+    )
     burn_saliency = compute_burn_saliency_mask(ingested.rgb_array)
 
     t0 = time.perf_counter()
@@ -194,6 +202,7 @@ def run_inspection(
         markup=markup_assessment,
         spatial=spatial,
         borderline=borderline,
+        composite=composite_assessment,
     )
     # Run optional trained supervised multi-class defect classifier/localiser (v2/v1) if available.
     v2_info: dict[str, Any] | None = None
@@ -203,14 +212,45 @@ def run_inspection(
         try:
             v2_out = clf_detector.predict(ingested.rgb_array, exclude_mask=markup_exclude)
             v2_regs = [r.to_dict() for r in v2_out.regions]
-            # Refine physical burn regions when carbonised soot + heated copper halo is confirmed inside box
-            if burn_saliency is not None and v2_regs:
-                for rr in v2_regs:
-                    x0, y0 = max(0, rr["x"]), max(0, rr["y"])
-                    x1 = min(ingested.rgb_array.shape[1], x0 + rr["width"])
-                    y1 = min(ingested.rgb_array.shape[0], y0 + rr["height"])
-                    if x1 > x0 and y1 > y0 and float(burn_saliency[y0:y1, x0:x1].mean()) >= 0.08:
-                        btax = DEFECT_TAXONOMY["burn"]
+            # Preserve raw ROI predictions and record any thermal-saliency disagreement transparently.
+            for rr in v2_regs:
+                raw_cat = rr["category_key"]
+                raw_label = rr["defect_category"]
+                raw_conf = rr["classification_confidence"]
+                raw_ru = rr.get("runner_up_category", "")
+                raw_ru_conf = rr.get("runner_up_confidence", 0.0)
+                x0, y0 = max(0, rr["x"]), max(0, rr["y"])
+                x1 = min(ingested.rgb_array.shape[1], x0 + rr["width"])
+                y1 = min(ingested.rgb_array.shape[0], y0 + rr["height"])
+                sal_frac = (
+                    float(burn_saliency[y0:y1, x0:x1].mean())
+                    if (burn_saliency is not None and x1 > x0 and y1 > y0)
+                    else 0.0
+                )
+                rr["raw_roi_top_category"] = raw_cat
+                rr["raw_roi_top_label"] = raw_label
+                rr["raw_roi_top_confidence"] = raw_conf
+                rr["raw_roi_runner_up"] = raw_ru
+                rr["raw_roi_runner_up_confidence"] = raw_ru_conf
+                rr["thermal_saliency_fraction"] = round(sal_frac, 4)
+                rr["override_applied"] = False
+                rr["override_reason"] = ""
+                rr["model_disagreement"] = False
+
+                if sal_frac >= 0.08:
+                    btax = DEFECT_TAXONOMY["burn"]
+                    disagrees = raw_cat != "burn"
+                    rr["override_applied"] = disagrees
+                    rr["model_disagreement"] = disagrees
+                    rr["override_reason"] = (
+                        f"Thermal-saliency evidence covered {sal_frac * 100:.1f}% of region "
+                        f"(carbonised soot adjacent to heated/exposed copper). "
+                        f"Raw ROI classifier predicted '{raw_label}' ({raw_conf * 100:.1f}%, "
+                        f"runner-up '{raw_ru}' {raw_ru_conf * 100:.1f}%). Disagreement preserved for human review."
+                        if disagrees
+                        else f"Confirmed agreement between ROI classifier and thermal saliency ({sal_frac * 100:.1f}%)."
+                    )
+                    if disagrees:
                         rr["category_key"] = "burn"
                         rr["defect_category"] = btax["display_name"]
                         rr["short_label"] = btax["short_label"]
@@ -220,6 +260,11 @@ def run_inspection(
                         rr["physical_cues"] = list(btax["physical_cues"])
                         rr["implications"] = str(btax["implications"])
                         rr["recommended_actions"] = list(btax["recommended_actions"])
+                        rr["visual_evidence"] = (
+                            f"{rr['visual_evidence']} [DISAGREEMENT — thermal saliency override applied: "
+                            f"{sal_frac * 100:.1f}% soot+copper signature; raw ROI was '{raw_label}' "
+                            f"at {raw_conf * 100:.1f}%]"
+                        )
             v2_info = {
                 "model_version": v2_out.model_version,
                 "image_defect_probability": v2_out.image_defect_probability,
@@ -256,20 +301,42 @@ def run_inspection(
                         "observation": r["visual_evidence"],
                         "potential_consequence": r["implications"],
                         "recommendation": "; ".join(r["recommended_actions"]),
+                        "raw_roi_top_category": r.get("raw_roi_top_category"),
+                        "raw_roi_top_label": r.get("raw_roi_top_label"),
+                        "raw_roi_top_confidence": r.get("raw_roi_top_confidence"),
+                        "thermal_saliency_fraction": r.get("thermal_saliency_fraction"),
+                        "override_applied": bool(r.get("override_applied", False)),
+                        "override_reason": str(r.get("override_reason", "")),
+                        "model_disagreement": bool(r.get("model_disagreement", False)),
                     }
                     for r in v2_regs
                 ]
-                justification["overall_defect_category"] = v2_regs[0]["defect_category"]
+                if composite_assessment.is_composite:
+                    justification["overall_defect_category"] = composite_assessment.status_label
+                else:
+                    justification["overall_defect_category"] = v2_regs[0]["defect_category"]
                 justification["area_estimation"] = {
                     "valid_inspection_pixels": v2_out.valid_inspection_pixels,
                     "defective_mask_pixels": v2_out.defective_mask_pixels,
                     "mask_dimensions": [ingested.height, ingested.width],
                     "affected_area_pct": v2_out.affected_area_pct,
-                    "area_reliable": not ood_assessment.ood_detected,
-                    "segmentation_mode": "fpn_512_supervised_v2",
+                    "area_reliable": not ood_assessment.ood_detected and not composite_assessment.is_composite,
+                    "segmentation_mode": "fpn_512_supervised",
                 }
         except Exception:  # noqa: BLE001
             v2_info = None
+
+    if pin_result is not None and pin_result.defects_found > 0:
+        justification["pin_inspection_findings"] = [f.to_dict() for f in pin_result.findings]
+        if justification["verdict"] == "PASS":
+            justification["verdict"] = "REVIEW_REQUIRED"
+            justification["overall_defect_category"] = "REVIEW REQUIRED — EXPERIMENTAL PIN DEFECT CANDIDATE"
+            justification["review_reasons"].append(
+                f"Experimental native-resolution pin inspector flagged {pin_result.defects_found} header-pin defect candidate(s)."
+            )
+    if composite_assessment.is_composite:
+        justification["verdict"] = "REVIEW_REQUIRED"
+        justification["overall_defect_category"] = composite_assessment.status_label
 
     if v2_out is not None and v2_info is not None and v2_info["regions"] and (ood_assessment.ood_detected or not spatial.regions):
         marked_rgb = render_classified_defect_overlay(
@@ -371,6 +438,8 @@ def run_inspection(
             "borderline_score": borderline,
             "verdict": justification["verdict"],
             "justification": justification,
+            "composite_check": composite_assessment.to_dict(),
+            "pin_inspection": pin_result.to_dict() if pin_result is not None else None,
             "v2_defect_analysis": v2_info,
             "marked_rel_path": mkd_path.relative_to(settings.data_dir).as_posix(),
             "reliability_basis": (

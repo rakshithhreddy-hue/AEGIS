@@ -1,10 +1,10 @@
 # AEGIS — Spatial Intelligence: Final Project Handover
 
-**Date**: `2026-12-28`  
+**Date**: `2027-01-01`  
 **Project Root**: `F:\ENGINEERING PROJECTS\AEGIS`  
 **GitHub Repository**: https://github.com/rakshithhreddy-hue/AEGIS  
-**Branches**: `main` and `master` (synchronized at `df8855b62d93cdc12c7fad73fd2d112d40fb94dd`)  
-**Status**: Phase 80 Engineering Closeout Complete + Phase 81 `$0/month` Public Cloud Deployment Live & Verified
+**Branches**: `main` and `master` (cloud baseline `df8855b`; local V2 `6dbaa3b`; local V3 milestone commit follows)  
+**Status**: Phase 80 Engineering Closeout + Phase 81 `$0/month` Cloud Deploy + **V3 Error Remediation Milestone Verified (`scripts/verify_all.ps1` EXIT 0)**
 
 ---
 
@@ -70,21 +70,33 @@ npm run dev
 
 ---
 
-## 6. Recent Git Commits
+## 6. Recent Git Commits & V3 Milestone Summary
+
+### V3 Error Remediation Milestone (Local, Not Pushed)
+- **Checkpoint**: `data/models/pcb_defect_detector_v3.pt` (`SHA-256: 50dc450f7d0d7593e3f8f50d372bd3c7a884be6bd423b3200d308a1f0fa83aa1`, `T_roi=0.85`, Stage 1 reused from `pcb_defect_detector_v2.pt`).
+- **Locked Evaluation**:
+  - `V3 Clean Test` (`n=1,215`): acc **`0.8897`** `[0.8709, 0.9061]` vs V2 `0.8840`, weighted F1 **`0.8876`** vs `0.8821`, macro F1 `0.8122` vs `0.8337`, binary AUROC **`0.9919`** / F1 **`0.9763`**, `solder_bridge → oxidation`: **`6 → 0`** (V2 original locked test `n=1,480` incl. cutouts was **`50`**).
+  - `PCBSPDefect Locked Test` (`n=1,050`): acc **`0.9390`** `[0.9229, 0.9520]` vs V2 `0.2067`, weighted F1 **`0.9393`** vs `0.1839` (10-class macro F1 **`0.6575`** vs `0.1287`), `solder_bridge → oxidation`: **`4 → 1`**.
+  - **Verification**: `scripts/verify_all.ps1` **EXIT 0** — Ruff `0`, Pytest **`110 passed, 1 warning`** (`93.40s`), Frontend `tsc -b && vite build` **`1.03s`**.
+  - **Report**: `docs/validation/complete_history/AEGIS_V3_ERROR_REMEDIATION_AND_VALIDATION_REPORT.pdf` (9 pages, visually verified).
 
 | Commit | Summary |
 | --- | --- |
+| `6dbaa3b` | `feat(aegis): Two-stage PCB defect detector v2, reliability gates, history register UI & validation report` |
+| `b4e7619` | `feat(aegis): turnkey PCB1 setup, auto-selected backend, portable paths, and streamlined end-user UI` |
 | `df8855b` | `fix(cors): allow live Vercel production origin in default cors_origins` |
 | `58d3696` | `feat(deploy): Phase 81 public Vercel access, START/STOP_AEGIS launchers, and cloud acceptance docs` |
 | `2aae6ad` | `docs(deploy): record live Vercel Hobby HTTPS URL and Render Free backend Blueprint handover` |
-| `f7564ab` | `feat(deploy): add Vercel/Render zero-cost cloud configs, VITE_API_BASE_URL support, AEGIS_LAUNCH.bat, and deployment docs` |
-| `481d38e` | `docs(aegis): Phase 80 final project acceptance report and operator handover (project closeout)` |
 
 ---
 
 ## 7. Key Reference Documents
 
 - [AEGIS_FINAL_PROJECT_ACCEPTANCE_REPORT.md](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/quality/AEGIS_FINAL_PROJECT_ACCEPTANCE_REPORT.md)
+- [AEGIS_V3_ERROR_REMEDIATION_AND_VALIDATION_REPORT.pdf](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/AEGIS_V3_ERROR_REMEDIATION_AND_VALIDATION_REPORT.pdf)
+- [v2_vs_v3_locked_comparison.json](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/v2_vs_v3_locked_comparison.json)
+- [image_history_register_v3.json](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/image_history_register_v3.json)
+- [pcb_unified_manifest_v3.json](file:///F:/ENGINEERING%20PROJECTS/AEGIS/data/datasets/pcb_unified_manifest_v3.json)
 - [AEGIS_COMPLETE_INDUSTRIAL_IMAGE_INSPECTION_AND_MODEL_VALIDATION_HISTORY.pdf](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/AEGIS_COMPLETE_INDUSTRIAL_IMAGE_INSPECTION_AND_MODEL_VALIDATION_HISTORY.pdf)
 - [image_history_register.json](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/image_history_register.json)
 - [v2_training_and_locked_eval.json](file:///F:/ENGINEERING%20PROJECTS/AEGIS/docs/validation/complete_history/v2_training_and_locked_eval.json)

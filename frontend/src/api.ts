@@ -178,6 +178,7 @@ export const api = {
             region_count: number | null;
             defect_classification: string;
           };
+          is_duplicate_of_hist04?: boolean;
           corrected_v2: {
             model_version: string;
             image_defect_probability: number;
@@ -186,6 +187,28 @@ export const api = {
             affected_area_pct: number;
             region_count: number;
             markup_detected: boolean;
+            regions: Array<Record<string, unknown>>;
+          };
+          v3_remediation?: {
+            model_version: string;
+            checkpoint_sha256: string;
+            image_defect_probability: number;
+            affected_area_pct: number;
+            markup_detected: boolean;
+            status_label?: string;
+            composite_check?: {
+              is_composite: boolean;
+              composite_type: string;
+              status_label: string;
+              reason: string;
+              left_right_correlation: number;
+            };
+            pin_inspection?: {
+              inspector_version: string;
+              experimental: boolean;
+              defects_found: number;
+              findings: Array<Record<string, unknown>>;
+            } | null;
             regions: Array<Record<string, unknown>>;
           };
           assets: Record<string, string | null>;

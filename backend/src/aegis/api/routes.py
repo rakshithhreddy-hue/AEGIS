@@ -1288,10 +1288,10 @@ def get_audit_checkpoint(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 
 def _load_history_register(settings: Any) -> dict[str, Any]:
-    reg_path = ensure_within_root(
-        settings.root / "docs" / "validation" / "complete_history" / "image_history_register.json",
-        root=settings.root,
-    )
+    hist_dir = settings.root / "docs" / "validation" / "complete_history"
+    reg_v3 = ensure_within_root(hist_dir / "image_history_register_v3.json", root=settings.root)
+    reg_v2 = ensure_within_root(hist_dir / "image_history_register.json", root=settings.root)
+    reg_path = reg_v3 if reg_v3.is_file() else reg_v2
     if not reg_path.is_file():
         return {"records": [], "summary": {}, "dataset_splits": {}, "model_comparison": []}
     return json.loads(reg_path.read_text(encoding="utf-8"))

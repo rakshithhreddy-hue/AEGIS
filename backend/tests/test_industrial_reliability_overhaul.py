@@ -215,3 +215,43 @@ def test_history_register_api_and_leakage_invariant() -> None:
         assert asset.status_code == 200
         bad = client.get("/api/v1/history/assets/HIST-01/nonexistent_asset")
         assert bad.status_code == 404
+
+
+def test_composite_collage_gate_and_pin_inspector_regressions() -> None:
+    """Priorities 1 & 3: Reject HIST-07 collage cleanly and localize HIST-05 bent pin."""
+    from aegis.engines.pin_inspector import inspect_header_pins
+    from aegis.engines.reliability import detect_composite_collage
+
+    root = Path(__file__).resolve().parents[2]
+
+    # Single-board HIST-01..05 must NOT be rejected as collages
+    for fname in (
+        "img1_media_1798424788818_e1e5d3c0.jpg",
+        "img2_media_1798424805120_2983f1c2.jpg",
+        "img3_media_1798424809727_9e16871f.jpg",
+        "img4_media_1798424813070_42d66088.jpg",
+        "img5_media_1798424817008_30d56e03.jpg",
+    ):
+        p = root / "docs" / "validation" / "five_image_independent_validation" / "originals" / fname
+        if p.is_file():
+            rgb = np.array(Image.open(p).convert("RGB"), dtype=np.uint8)
+            assert detect_composite_collage(rgb).is_composite is False, fname
+
+    # Composite side-by-side collage HIST-07 MUST be flagged UNSUPPORTED COMPOSITE IMAGE
+    h7 = root / "data" / "uploads" / "b8f556d6929d47259e5b039fa0aab9cd.jpg"
+    if h7.is_file():
+        rgb7 = np.array(Image.open(h7).convert("RGB"), dtype=np.uint8)
+        cc = detect_composite_collage(rgb7)
+        assert cc.is_composite is True
+        assert "UNSUPPORTED COMPOSITE IMAGE" in cc.status_label
+
+    # Native-resolution pin inspector MUST detect bent Vcc pin on HIST-05 near GT (538, 232)
+    h5 = root / "docs" / "validation" / "five_image_independent_validation" / "originals" / "img5_media_1798424817008_30d56e03.jpg"
+    if h5.is_file():
+        rgb5 = np.array(Image.open(h5).convert("RGB"), dtype=np.uint8)
+        pr = inspect_header_pins(rgb5)
+        assert pr.experimental is True
+        assert pr.defects_found >= 1
+        assert pr.findings[0].defect_type == "bent_connector_pin"
+        assert abs(pr.findings[0].x - 538) <= 30
+        assert abs(pr.findings[0].y - 232) <= 30

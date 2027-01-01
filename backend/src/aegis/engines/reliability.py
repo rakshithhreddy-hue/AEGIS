@@ -47,6 +47,96 @@ class MarkupAssessment:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class CompositeImageAssessment:
+    is_composite: bool
+    composite_type: str
+    status_label: str
+    reason: str
+    left_right_correlation: float
+    top_bottom_correlation: float
+    uniform_mid_vertical_cols: int
+    uniform_mid_horizontal_rows: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def detect_composite_collage(rgb_array: np.ndarray) -> CompositeImageAssessment:
+    """Detect side-by-side comparison collages, multi-panel splits, and annotated dual-board screenshots."""
+    h, w = rgb_array.shape[:2]
+    gray = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+    # Real digital collage gutters are nearly flat solid lines (std < 9.0);
+    # smooth blurred PCB regions have soft gradients (std ~15-26).
+    x0, x1 = int(w * 0.40), int(w * 0.60)
+    col_std = np.std(gray[:, x0:x1], axis=0) if x1 > x0 else np.array([999.0])
+    uniform_v_cols = int(np.sum(col_std < 26.0))
+    solid_v_cols = int(np.sum(col_std < 9.0))
+
+    y0, y1 = int(h * 0.40), int(h * 0.60)
+    row_std = np.std(gray[y0:y1, :], axis=1) if y1 > y0 else np.array([999.0])
+    uniform_h_rows = int(np.sum(row_std < 26.0))
+    solid_h_rows = int(np.sum(row_std < 9.0))
+
+    half_w = max(1, w // 2)
+    left = cv2.resize(gray[:, :half_w], (160, 160), interpolation=cv2.INTER_AREA).ravel()
+    right = cv2.resize(gray[:, w - half_w :], (160, 160), interpolation=cv2.INTER_AREA).ravel()
+    lr_corr = float(np.corrcoef(left, right)[0, 1]) if (np.std(left) > 1e-3 and np.std(right) > 1e-3) else 0.0
+
+    half_h = max(1, h // 2)
+    top = cv2.resize(gray[:half_h, :], (160, 160), interpolation=cv2.INTER_AREA).ravel()
+    bot = cv2.resize(gray[h - half_h :, :], (160, 160), interpolation=cv2.INTER_AREA).ravel()
+    tb_corr = float(np.corrcoef(top, bot)[0, 1]) if (np.std(top) > 1e-3 and np.std(bot) > 1e-3) else 0.0
+
+    min_div_v = max(8, int(w * 0.015))
+    min_div_h = max(8, int(h * 0.015))
+
+    is_comp = False
+    ctype = "single_board_candidate"
+    reason = ""
+    if (lr_corr >= 0.70 and uniform_v_cols >= min_div_v) or lr_corr >= 0.85:
+        is_comp = True
+        ctype = "side_by_side_comparison_collage"
+        reason = (
+            f"Left/right structural correlation is {lr_corr:.3f} with {uniform_v_cols} uniform "
+            "center divider column(s), consistent with a side-by-side comparison collage or screenshot."
+        )
+    elif (tb_corr >= 0.70 and uniform_h_rows >= min_div_h) or tb_corr >= 0.85:
+        is_comp = True
+        ctype = "vertical_comparison_collage"
+        reason = (
+            f"Top/bottom structural correlation is {tb_corr:.3f} with {uniform_h_rows} uniform "
+            "center divider row(s), consistent with a stacked multi-panel comparison image."
+        )
+    elif solid_v_cols >= max(10, int(w * 0.012)):
+        is_comp = True
+        ctype = "multi_panel_horizontal_split"
+        reason = (
+            f"Detected {solid_v_cols} solid flat-color vertical gutter columns near "
+            "center, suggesting multiple panels in one frame."
+        )
+    elif solid_h_rows >= max(10, int(h * 0.012)):
+        is_comp = True
+        ctype = "multi_panel_vertical_split"
+        reason = (
+            f"Detected {solid_h_rows} solid flat-color horizontal gutter rows near "
+            "center, suggesting multiple stacked panels in one frame."
+        )
+
+    status = "UNSUPPORTED COMPOSITE IMAGE — REVIEW REQUIRED" if is_comp else "OK"
+    return CompositeImageAssessment(
+        is_composite=is_comp,
+        composite_type=ctype,
+        status_label=status,
+        reason=reason,
+        left_right_correlation=round(lr_corr, 4),
+        top_bottom_correlation=round(tb_corr, 4),
+        uniform_mid_vertical_cols=uniform_v_cols,
+        uniform_mid_horizontal_rows=uniform_h_rows,
+    )
+
+
 def assess_domain_shift(
     patch_score_map: np.ndarray,
     tf_meta: TransformMeta,
@@ -384,6 +474,7 @@ def build_inspection_justification(
     markup: MarkupAssessment,
     spatial: SpatialResult,
     borderline: bool,
+    composite: CompositeImageAssessment | None = None,
 ) -> dict[str, Any]:
     """Build operational PASS/FAIL/REVIEW_REQUIRED verdict and honest physical justification."""
     h, w = original_rgb.shape[:2]
@@ -437,6 +528,8 @@ def build_inspection_justification(
         )
 
     review_reasons: list[str] = []
+    if composite is not None and composite.is_composite:
+        review_reasons.append(f"{composite.status_label}: {composite.reason}")
     if not quality_passed:
         review_reasons.append("Image failed objective quality gate.")
     elif quality_warnings:
@@ -452,7 +545,14 @@ def build_inspection_justification(
             f"Borderline anomaly score ({image_score:.4f} within ±15% of threshold {threshold:.4f})."
         )
 
-    if not quality_passed or ood.ood_detected or markup.markup_detected or spatial.mask_sanity_warning or borderline:
+    if (
+        (composite is not None and composite.is_composite)
+        or not quality_passed
+        or ood.ood_detected
+        or markup.markup_detected
+        or spatial.mask_sanity_warning
+        or borderline
+    ):
         verdict = "REVIEW_REQUIRED"
     elif anomaly_detected:
         verdict = "FAIL"
@@ -505,5 +605,6 @@ def build_inspection_justification(
         },
         "domain_shift": ood.to_dict(),
         "markup_contamination": markup.to_dict(),
+        "composite_check": composite.to_dict() if composite is not None else None,
         "region_assessments": region_assessments,
     }
