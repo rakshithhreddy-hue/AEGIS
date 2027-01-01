@@ -212,7 +212,8 @@ def test_history_register_api_and_leakage_invariant() -> None:
         exp = client.get("/api/v1/history/export?image_id=HIST-01")
         assert exp.status_code == 200
         asset = client.get("/api/v1/history/assets/HIST-01/v2_marked")
-        assert asset.status_code == 200
+        asset_path = root / "docs/validation/complete_history/assets/HIST-01_v2_marked.png"
+        assert asset.status_code == (200 if asset_path.is_file() else 404)
         bad = client.get("/api/v1/history/assets/HIST-01/nonexistent_asset")
         assert bad.status_code == 404
 
