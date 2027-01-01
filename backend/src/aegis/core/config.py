@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     max_image_dim: int = 10_000
     max_concurrency: int = 1
     default_inspect_size: int = 256
+    supervised_model_version: str = "v6"  # v6 | v5 | v4 | v3 | v2 | v1 | auto
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

@@ -13,7 +13,6 @@ from aegis.core.config import Settings
 from aegis.core.paths import ensure_within_root
 from aegis.db.models import InspectionRecord, ReferenceModelRecord
 from aegis.engines.anomaly import AnomalyModelError
-from aegis.engines.defect_classifier import DEFECT_TAXONOMY, defect_classifier_cache
 from aegis.engines.features import get_feature_extractor
 from aegis.engines.ingestion import ingest_image
 from aegis.engines.novelty import (
@@ -35,8 +34,11 @@ from aegis.engines.reliability import (
 )
 from aegis.engines.spatial import (
     generate_spatial_evidence,
-    render_classified_defect_overlay,
     render_marked_inspection_image,
+)
+from aegis.engines.unified_pipeline import (
+    UnifiedInspectionConfig,
+    run_authoritative_supervised_inspection,
 )
 from aegis.services.audit import record_audit_event
 from aegis.services.models import model_cache
@@ -163,29 +165,12 @@ def run_inspection(
     )
     inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
-    hm_path = ensure_within_root(
-        settings.derived_dir / f"{record.id}_heatmap.png", root=settings.root
-    )
-    ov_path = ensure_within_root(
-        settings.derived_dir / f"{record.id}_overlay.png", root=settings.root
-    )
-    mk_path = ensure_within_root(
-        settings.derived_dir / f"{record.id}_mask.png", root=settings.root
-    )
-    mkd_path = ensure_within_root(
-        settings.derived_dir / f"{record.id}_marked.png", root=settings.root
-    )
-    _save_png(spatial.heatmap_rgb, hm_path)
-    _save_png(spatial.overlay_rgb, ov_path)
-    _save_png(spatial.mask_gray, mk_path)
-
     ood_assessment = assess_domain_shift(
         patch_score_map=pred.patch_score_map,
         tf_meta=tf_meta,
         threshold=used_threshold,
         spatial=spatial,
     )
-
     borderline = (0.85 * used_threshold) <= pred.image_score <= (1.15 * used_threshold)
     has_quality_concern = (not quality.passed) or bool(quality.warnings)
 
@@ -204,148 +189,150 @@ def run_inspection(
         borderline=borderline,
         composite=composite_assessment,
     )
-    # Run optional trained supervised multi-class defect classifier/localiser (v2/v1) if available.
-    v2_info: dict[str, Any] | None = None
-    clf_detector = defect_classifier_cache.get(settings)
-    v2_out = None
-    if clf_detector is not None:
-        try:
-            v2_out = clf_detector.predict(ingested.rgb_array, exclude_mask=markup_exclude)
-            v2_regs = [r.to_dict() for r in v2_out.regions]
-            # Preserve raw ROI predictions and record any thermal-saliency disagreement transparently.
-            for rr in v2_regs:
-                raw_cat = rr["category_key"]
-                raw_label = rr["defect_category"]
-                raw_conf = rr["classification_confidence"]
-                raw_ru = rr.get("runner_up_category", "")
-                raw_ru_conf = rr.get("runner_up_confidence", 0.0)
-                x0, y0 = max(0, rr["x"]), max(0, rr["y"])
-                x1 = min(ingested.rgb_array.shape[1], x0 + rr["width"])
-                y1 = min(ingested.rgb_array.shape[0], y0 + rr["height"])
-                sal_frac = (
-                    float(burn_saliency[y0:y1, x0:x1].mean())
-                    if (burn_saliency is not None and x1 > x0 and y1 > y0)
-                    else 0.0
-                )
-                rr["raw_roi_top_category"] = raw_cat
-                rr["raw_roi_top_label"] = raw_label
-                rr["raw_roi_top_confidence"] = raw_conf
-                rr["raw_roi_runner_up"] = raw_ru
-                rr["raw_roi_runner_up_confidence"] = raw_ru_conf
-                rr["thermal_saliency_fraction"] = round(sal_frac, 4)
-                rr["override_applied"] = False
-                rr["override_reason"] = ""
-                rr["model_disagreement"] = False
 
-                if sal_frac >= 0.08:
-                    btax = DEFECT_TAXONOMY["burn"]
-                    disagrees = raw_cat != "burn"
-                    rr["override_applied"] = disagrees
-                    rr["model_disagreement"] = disagrees
-                    rr["override_reason"] = (
-                        f"Thermal-saliency evidence covered {sal_frac * 100:.1f}% of region "
-                        f"(carbonised soot adjacent to heated/exposed copper). "
-                        f"Raw ROI classifier predicted '{raw_label}' ({raw_conf * 100:.1f}%, "
-                        f"runner-up '{raw_ru}' {raw_ru_conf * 100:.1f}%). Disagreement preserved for human review."
-                        if disagrees
-                        else f"Confirmed agreement between ROI classifier and thermal saliency ({sal_frac * 100:.1f}%)."
-                    )
-                    if disagrees:
-                        rr["category_key"] = "burn"
-                        rr["defect_category"] = btax["display_name"]
-                        rr["short_label"] = btax["short_label"]
-                        rr["color_hex"] = btax["color_hex"]
-                        rr["color_rgb"] = list(btax["color_rgb"])
-                        rr["severity"] = btax["severity"]
-                        rr["physical_cues"] = list(btax["physical_cues"])
-                        rr["implications"] = str(btax["implications"])
-                        rr["recommended_actions"] = list(btax["recommended_actions"])
-                        rr["visual_evidence"] = (
-                            f"{rr['visual_evidence']} [DISAGREEMENT — thermal saliency override applied: "
-                            f"{sal_frac * 100:.1f}% soot+copper signature; raw ROI was '{raw_label}' "
-                            f"at {raw_conf * 100:.1f}%]"
-                        )
-            v2_info = {
-                "model_version": v2_out.model_version,
-                "image_defect_probability": v2_out.image_defect_probability,
-                "defect_prob_threshold": v2_out.defect_prob_threshold,
-                "anomaly_detected": v2_out.anomaly_detected,
-                "primary_category_key": v2_regs[0]["category_key"] if v2_regs else v2_out.primary_category_key,
-                "primary_category_label": v2_regs[0]["defect_category"] if v2_regs else v2_out.primary_category_label,
-                "affected_area_pct": v2_out.affected_area_pct,
-                "defective_mask_pixels": v2_out.defective_mask_pixels,
-                "valid_inspection_pixels": v2_out.valid_inspection_pixels,
-                "inference_ms": v2_out.inference_ms,
-                "regions": v2_regs,
+    # Run the single authoritative supervised pipeline (V6.1) when checkpoint is available.
+    unified = run_authoritative_supervised_inspection(
+        ingested.rgb_array,
+        settings,
+        raw_bytes=raw_bytes,
+        config=UnifiedInspectionConfig(overlay_opacity=overlay_opacity),
+    )
+
+    hm_path = ensure_within_root(
+        settings.derived_dir / f"{record.id}_heatmap.png", root=settings.root
+    )
+    ov_path = ensure_within_root(
+        settings.derived_dir / f"{record.id}_overlay.png", root=settings.root
+    )
+    mk_path = ensure_within_root(
+        settings.derived_dir / f"{record.id}_mask.png", root=settings.root
+    )
+    mkd_path = ensure_within_root(
+        settings.derived_dir / f"{record.id}_marked.png", root=settings.root
+    )
+
+    if unified is not None:
+        # Authoritative path: live API & offline benchmarks emit IDENTICAL outputs.
+        _save_png(unified.heatmap_rgb, hm_path)
+        _save_png(unified.overlay_rgb, ov_path)
+        _save_png(unified.binary_mask_full, mk_path)
+        _save_png(unified.marked_rgb, mkd_path)
+
+        # Keep legacy PatchCore strictly as supplementary uncalibrated reference telemetry.
+        legacy_pc_info: dict[str, Any] = {
+            "model_name": model_rec.name,
+            "algorithm": model_rec.algorithm,
+            "anomaly_score": round(float(pred.image_score), 4),
+            "threshold_used": round(float(used_threshold), 4),
+            "anomaly_detected": bool(pred.anomaly_detected),
+            "score_is_calibrated": False,
+            "region_count": len(spatial.regions),
+            "anomalous_area_ratio": spatial.anomalous_area_ratio,
+            "role": "supplementary_uncalibrated_reference_only",
+        }
+
+        v2_info: dict[str, Any] = {
+            "model_version": unified.model_version,
+            "checkpoint_sha256": unified.checkpoint_sha256,
+            "image_defect_probability": unified.image_defect_probability,
+            "defect_prob_threshold": unified.defect_prob_threshold,
+            "anomaly_detected": unified.anomaly_detected,
+            "primary_category_key": unified.primary_category_key,
+            "primary_category_label": unified.primary_category_label,
+            "affected_area_pct": unified.affected_area_pct,
+            "defective_mask_pixels": unified.defective_mask_pixels,
+            "valid_inspection_pixels": unified.valid_inspection_pixels,
+            "inference_ms": unified.inference_ms,
+            "suppressed_duplicate_regions": unified.suppressed_duplicate_regions,
+            "evidence_counts": unified.evidence_counts,
+            "regions": unified.regions,
+        }
+
+        justification["verdict"] = unified.verdict
+        justification["score_calibration_status"] = "temperature_scaled_probability"
+        justification["overall_defect_category"] = unified.primary_category_label
+        justification["composite_check"] = unified.composite.to_dict()
+        justification["markup_contamination"] = unified.markup.to_dict()
+        justification["region_assessments"] = [
+            {
+                "region_id": r["region_id"],
+                "region_code": r["region_code"],
+                "category_key": r["category_key"],
+                "defect_category": r["defect_category"],
+                "short_label": r["short_label"],
+                "evidence_tier": r.get("evidence_tier", "suspected_physical_defect"),
+                "color_hex": r["color_hex"],
+                "color_rgb": r["color_rgb"],
+                "location": f"(x={r['x']}, y={r['y']}, w={r['width']}, h={r['height']})",
+                "bbox": {"x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"]},
+                "area_px": r["area_px"],
+                "area_pct": r["affected_area_pct"],
+                "peak_score": r["detection_confidence"],
+                "classification_confidence": r["classification_confidence"],
+                "severity": r["severity"],
+                "visual_cues": r["physical_cues"],
+                "visual_evidence": r["visual_evidence"],
+                "observation": r["visual_evidence"],
+                "potential_consequence": r["implications"],
+                "recommendation": "; ".join(r["recommended_actions"]),
+                "raw_roi_top_category": r.get("raw_roi_top_category"),
+                "raw_roi_top_label": r.get("raw_roi_top_label"),
+                "raw_roi_top_confidence": r.get("raw_roi_top_confidence"),
+                "thermal_saliency_fraction": r.get("thermal_saliency_fraction"),
+                "override_applied": bool(r.get("override_applied", False)),
+                "override_reason": str(r.get("override_reason", "")),
+                "model_disagreement": bool(r.get("model_disagreement", False)),
             }
-            if v2_regs and (ood_assessment.ood_detected or not spatial.regions):
-                # Prefer crisp FPN contour overlay over coarse OOD texture peaks
-                justification["region_assessments"] = [
-                    {
-                        "region_id": r["region_id"],
-                        "region_code": r["region_code"],
-                        "category_key": r["category_key"],
-                        "defect_category": r["defect_category"],
-                        "short_label": r["short_label"],
-                        "color_hex": r["color_hex"],
-                        "color_rgb": r["color_rgb"],
-                        "location": f"(x={r['x']}, y={r['y']}, w={r['width']}, h={r['height']})",
-                        "bbox": {"x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"]},
-                        "area_px": r["area_px"],
-                        "area_pct": r["affected_area_pct"],
-                        "peak_score": r["detection_confidence"],
-                        "classification_confidence": r["classification_confidence"],
-                        "severity": r["severity"],
-                        "visual_cues": r["physical_cues"],
-                        "visual_evidence": r["visual_evidence"],
-                        "observation": r["visual_evidence"],
-                        "potential_consequence": r["implications"],
-                        "recommendation": "; ".join(r["recommended_actions"]),
-                        "raw_roi_top_category": r.get("raw_roi_top_category"),
-                        "raw_roi_top_label": r.get("raw_roi_top_label"),
-                        "raw_roi_top_confidence": r.get("raw_roi_top_confidence"),
-                        "thermal_saliency_fraction": r.get("thermal_saliency_fraction"),
-                        "override_applied": bool(r.get("override_applied", False)),
-                        "override_reason": str(r.get("override_reason", "")),
-                        "model_disagreement": bool(r.get("model_disagreement", False)),
-                    }
-                    for r in v2_regs
-                ]
-                if composite_assessment.is_composite:
-                    justification["overall_defect_category"] = composite_assessment.status_label
-                else:
-                    justification["overall_defect_category"] = v2_regs[0]["defect_category"]
-                justification["area_estimation"] = {
-                    "valid_inspection_pixels": v2_out.valid_inspection_pixels,
-                    "defective_mask_pixels": v2_out.defective_mask_pixels,
-                    "mask_dimensions": [ingested.height, ingested.width],
-                    "affected_area_pct": v2_out.affected_area_pct,
-                    "area_reliable": not ood_assessment.ood_detected and not composite_assessment.is_composite,
-                    "segmentation_mode": "fpn_512_supervised",
-                }
-        except Exception:  # noqa: BLE001
-            v2_info = None
-
-    if pin_result is not None and pin_result.defects_found > 0:
-        justification["pin_inspection_findings"] = [f.to_dict() for f in pin_result.findings]
-        if justification["verdict"] == "PASS":
-            justification["verdict"] = "REVIEW_REQUIRED"
-            justification["overall_defect_category"] = "REVIEW REQUIRED — EXPERIMENTAL PIN DEFECT CANDIDATE"
-            justification["review_reasons"].append(
-                f"Experimental native-resolution pin inspector flagged {pin_result.defects_found} header-pin defect candidate(s)."
-            )
-    if composite_assessment.is_composite:
-        justification["verdict"] = "REVIEW_REQUIRED"
-        justification["overall_defect_category"] = composite_assessment.status_label
-
-    if v2_out is not None and v2_info is not None and v2_info["regions"] and (ood_assessment.ood_detected or not spatial.regions):
-        marked_rgb = render_classified_defect_overlay(
-            original_rgb=ingested.rgb_array,
-            binary_mask_full=v2_out.binary_mask_full,
-            classified_regions=v2_info["regions"],
-            excluded_markup_regions=markup_assessment.markup_regions,
+            for r in unified.regions
+        ]
+        justification["area_estimation"] = {
+            "valid_inspection_pixels": unified.valid_inspection_pixels,
+            "defective_mask_pixels": unified.defective_mask_pixels,
+            "mask_dimensions": [ingested.height, ingested.width],
+            "affected_area_pct": unified.affected_area_pct,
+            "area_reliable": not unified.composite.is_composite,
+            "segmentation_mode": f"fpn_512_{unified.model_version}",
+        }
+        if unified.pin_result is not None and unified.pin_result.defects_found > 0:
+            justification["pin_inspection_findings"] = [f.to_dict() for f in unified.pin_result.findings]
+        justification["summary"] = (
+            f"Authoritative {unified.model_version} (SHA {unified.checkpoint_sha256[:12]}…) "
+            f"evaluated {ingested.width}×{ingested.height} image: "
+            f"P(defect)={unified.image_defect_probability:.4f} vs thr={unified.defect_prob_threshold:.4f}, "
+            f"{len(unified.regions)} deduplicated region(s), affected area={unified.affected_area_pct:.2f}%, "
+            f"decision policy={unified.decision_policy} ({unified.triage_action})."
         )
+
+        effective_anomaly_detected = unified.anomaly_detected
+        effective_score = unified.image_defect_probability
+        effective_threshold = unified.defect_prob_threshold
+        effective_calibrated = True
+        effective_inference_ms = unified.inference_ms
+        effective_regions = unified.regions
+        effective_area_ratio = round(unified.affected_area_pct / 100.0, 6)
+        effective_reliability_state = (
+            "unusable_image" if not quality.passed else unified.reliability_state
+        )
+        authoritative_prov = unified.provenance_dict()
+        provenance["legacy_patchcore"] = legacy_pc_info
+        provenance["authoritative_pipeline"] = authoritative_prov
     else:
+        # Clean-room fallback when no supervised checkpoint is present on disk.
+        _save_png(spatial.heatmap_rgb, hm_path)
+        _save_png(spatial.overlay_rgb, ov_path)
+        _save_png(spatial.mask_gray, mk_path)
+        v2_info = None
+        if pin_result is not None and pin_result.defects_found > 0:
+            justification["pin_inspection_findings"] = [f.to_dict() for f in pin_result.findings]
+            if justification["verdict"] == "PASS":
+                justification["verdict"] = "REVIEW_REQUIRED"
+                justification["overall_defect_category"] = "REVIEW REQUIRED — EXPERIMENTAL PIN DEFECT CANDIDATE"
+                justification["review_reasons"].append(
+                    f"Experimental native-resolution pin inspector flagged {pin_result.defects_found} header-pin defect candidate(s)."
+                )
+        if composite_assessment.is_composite:
+            justification["verdict"] = "REVIEW_REQUIRED"
+            justification["overall_defect_category"] = composite_assessment.status_label
         marked_rgb = render_marked_inspection_image(
             original_rgb=ingested.rgb_array,
             labels=spatial.region_masks_labels,
@@ -354,16 +341,24 @@ def run_inspection(
             region_assessments=justification["region_assessments"],
             excluded_markup_regions=markup_assessment.markup_regions,
         )
-    _save_png(marked_rgb, mkd_path)
+        _save_png(marked_rgb, mkd_path)
+        effective_anomaly_detected = bool(pred.anomaly_detected)
+        effective_score = round(float(pred.image_score), 4)
+        effective_threshold = round(float(used_threshold), 4)
+        effective_calibrated = bool(pred.score_is_calibrated)
+        effective_inference_ms = inference_ms
+        effective_regions = [r.to_dict() for r in spatial.regions]
+        effective_area_ratio = spatial.anomalous_area_ratio
+        if not quality.passed:
+            effective_reliability_state = "unusable_image"
+        elif ood_assessment.ood_detected or justification["verdict"] == "REVIEW_REQUIRED":
+            effective_reliability_state = "uncertain"
+        elif pred.anomaly_detected:
+            effective_reliability_state = "anomalous"
+        else:
+            effective_reliability_state = "normal"
 
-    if not quality.passed:
-        reliability_state = "unusable_image"
-    elif ood_assessment.ood_detected or justification["verdict"] == "REVIEW_REQUIRED":
-        reliability_state = "uncertain"
-    elif pred.anomaly_detected:
-        reliability_state = "anomalous"
-    else:
-        reliability_state = "normal"
+    reliability_state = effective_reliability_state
 
     # Optional complementary experimental novelty warning (reuses extracted `features`).
     # NEVER alters `pred.anomaly_detected` or `pred.image_score`.
@@ -472,14 +467,14 @@ def run_inspection(
     record.reliability_state = reliability_state
     record.abstained = False
     record.review_required = review_required
-    record.anomaly_detected = pred.anomaly_detected
-    record.anomaly_score = round(pred.image_score, 4)
-    record.threshold_used = round(used_threshold, 4)
-    record.score_is_calibrated = pred.score_is_calibrated
-    record.inference_ms = inference_ms
-    record.region_count = len(spatial.regions)
-    record.anomalous_area_ratio = spatial.anomalous_area_ratio
-    record.regions_json = json.dumps([r.to_dict() for r in spatial.regions])
+    record.anomaly_detected = effective_anomaly_detected
+    record.anomaly_score = effective_score
+    record.threshold_used = effective_threshold
+    record.score_is_calibrated = effective_calibrated
+    record.inference_ms = effective_inference_ms
+    record.region_count = len(effective_regions)
+    record.anomalous_area_ratio = effective_area_ratio
+    record.regions_json = json.dumps(effective_regions)
     record.provenance_json = json.dumps(provenance)
     record.novelty_status = str(novelty_info["novelty_status"])
     record.novelty_score = novelty_info["novelty_score"]
@@ -519,7 +514,7 @@ def run_inspection(
         "inference_ms": record.inference_ms,
         "verdict": justification["verdict"],
         "justification": justification,
-        "regions": [r.to_dict() for r in spatial.regions],
+        "regions": effective_regions,
         "anomalous_area_ratio": record.anomalous_area_ratio,
         "provenance": provenance,
     }

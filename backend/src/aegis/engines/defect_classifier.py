@@ -18,7 +18,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import cv2
 import numpy as np
@@ -419,17 +419,18 @@ class SupervisedPCBDefectDetector:
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"Defect classifier checkpoint missing: {checkpoint_path}")
 
+        actual_sha = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
         if meta_path.exists():
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             expected_sha = meta.get("checkpoint_sha256")
-            if expected_sha:
-                actual_sha = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
-                if actual_sha != expected_sha:
-                    raise RuntimeError("Defect classifier SHA-256 verification failed.")
+            if expected_sha and actual_sha != expected_sha:
+                raise RuntimeError("Defect classifier SHA-256 verification failed.")
             self.meta = meta
         else:
             self.meta = {}
 
+        self.checkpoint_path: Path = checkpoint_path
+        self.checkpoint_sha256: str = actual_sha
         state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
         self.classes: tuple[str, ...] = tuple(self.meta.get("classes", TRAINED_CLASSES))
         self.input_size: int = int(self.meta.get("input_size", 384))
@@ -686,17 +687,18 @@ class SupervisedPCBDefectDetectorV2:
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"Defect detector v2 checkpoint missing: {checkpoint_path}")
 
+        actual_sha = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
         if meta_path.exists():
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             expected_sha = meta.get("checkpoint_sha256")
-            if expected_sha:
-                actual_sha = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
-                if actual_sha != expected_sha:
-                    raise RuntimeError("Defect detector v2 SHA-256 verification failed.")
+            if expected_sha and actual_sha != expected_sha:
+                raise RuntimeError("Defect detector v2 SHA-256 verification failed.")
             self.meta = meta
         else:
             self.meta = {}
 
+        self.checkpoint_path: Path = checkpoint_path
+        self.checkpoint_sha256: str = actual_sha
         state = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
         self.classes: tuple[str, ...] = tuple(self.meta.get("classes", TRAINED_CLASSES))
         self.seg_input_size: int = int(self.meta.get("seg_input_size", 512))
@@ -926,45 +928,74 @@ class SupervisedPCBDefectDetectorV2:
 
 
 class _DefectClassifierCache:
-    """Thread-safe lazy loader preferring v3 clean detector, then v2, then v1."""
+    """Thread-safe lazy loader supporting explicit version selection and stale-cache detection."""
+
+    _VERSION_FILES: ClassVar[dict[str, str]] = {
+        "v6": "pcb_defect_detector_v6.pt",
+        "v5": "pcb_defect_detector_v5.pt",
+        "v4": "pcb_defect_detector_v4.pt",
+        "v3": "pcb_defect_detector_v3.pt",
+        "v2": "pcb_defect_detector_v2.pt",
+        "v1": "pcb_defect_classifier_v1.pt",
+    }
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._path: Path | None = None
+        self._mtime_ns: int | None = None
+        self._sha256: str | None = None
         self._instance: SupervisedPCBDefectDetector | SupervisedPCBDefectDetectorV2 | None = None
 
-    def get(self, settings: Settings) -> SupervisedPCBDefectDetector | SupervisedPCBDefectDetectorV2 | None:
-        ckpt_v3 = ensure_within_root(
-            settings.models_dir / "pcb_defect_detector_v3.pt", root=settings.root
-        )
-        ckpt_v2 = ensure_within_root(
-            settings.models_dir / "pcb_defect_detector_v2.pt", root=settings.root
-        )
-        ckpt_v1 = ensure_within_root(
-            settings.models_dir / "pcb_defect_classifier_v1.pt", root=settings.root
-        )
-        target = (
-            ckpt_v3
-            if ckpt_v3.is_file()
-            else (ckpt_v2 if ckpt_v2.is_file() else (ckpt_v1 if ckpt_v1.is_file() else None))
-        )
+    def resolve_checkpoint(
+        self, settings: Settings, model_version: str | None = None
+    ) -> Path | None:
+        req = (model_version or getattr(settings, "supervised_model_version", "v6") or "v6").lower().strip()
+        if req in self._VERSION_FILES:
+            cand = ensure_within_root(
+                settings.models_dir / self._VERSION_FILES[req], root=settings.root
+            )
+            if cand.is_file():
+                return cand
+            # If explicitly requested version is missing, fall through to priority search
+        for key in ("v6", "v5", "v4", "v3", "v2", "v1"):
+            cand = ensure_within_root(
+                settings.models_dir / self._VERSION_FILES[key], root=settings.root
+            )
+            if cand.is_file():
+                return cand
+        return None
+
+    def get(
+        self, settings: Settings, model_version: str | None = None
+    ) -> SupervisedPCBDefectDetector | SupervisedPCBDefectDetectorV2 | None:
+        target = self.resolve_checkpoint(settings, model_version=model_version)
         if target is None:
             return None
+        stat_mtime = target.stat().st_mtime_ns
         with self._lock:
-            if self._instance is not None and self._path == target:
+            if (
+                self._instance is not None
+                and self._path == target
+                and self._mtime_ns == stat_mtime
+            ):
                 return self._instance
-            self._instance = (
-                SupervisedPCBDefectDetectorV2(target)
-                if target in (ckpt_v3, ckpt_v2)
-                else SupervisedPCBDefectDetector(target)
+            inst = (
+                SupervisedPCBDefectDetector(target)
+                if target.name.endswith("_v1.pt")
+                else SupervisedPCBDefectDetectorV2(target)
             )
+            self._instance = inst
             self._path = target
+            self._mtime_ns = stat_mtime
+            self._sha256 = getattr(inst, "checkpoint_sha256", "")
             return self._instance
 
     def invalidate(self) -> None:
         with self._lock:
             self._instance = None
             self._path = None
+            self._mtime_ns = None
+            self._sha256 = None
 
 
 defect_classifier_cache = _DefectClassifierCache()

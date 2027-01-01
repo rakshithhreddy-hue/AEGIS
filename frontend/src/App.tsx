@@ -543,18 +543,24 @@ export default function App() {
                         </div>
                       </div>
                       <div className="kpi">
-                        <div className="kpi-label">Anomaly Index</div>
+                        <div className="kpi-label">
+                          {activeInspection.score_is_calibrated ? "Defect Probability" : "Anomaly Index"}
+                        </div>
                         <div className="kpi-val" data-testid="anomaly-score">
                           {activeInspection.anomaly_score !== null
-                            ? activeInspection.anomaly_score.toFixed(3)
+                            ? activeInspection.score_is_calibrated
+                              ? `${(activeInspection.anomaly_score * 100).toFixed(1)}%`
+                              : activeInspection.anomaly_score.toFixed(3)
                             : "—"}
                         </div>
                         <div className="kpi-sub">
                           Threshold:{" "}
                           {activeInspection.threshold_used !== null
-                            ? activeInspection.threshold_used.toFixed(3)
+                            ? activeInspection.score_is_calibrated
+                              ? `${(activeInspection.threshold_used * 100).toFixed(1)}%`
+                              : activeInspection.threshold_used.toFixed(3)
                             : "—"}{" "}
-                          (raw distance)
+                          {activeInspection.score_is_calibrated ? "(calibrated)" : "(raw distance)"}
                         </div>
                       </div>
                       <div className="kpi">
@@ -712,6 +718,29 @@ export default function App() {
                                       {typeof ra.classification_confidence === "number" && (
                                         <span style={{ color: "var(--muted)" }}>
                                           ({(ra.classification_confidence * 100).toFixed(1)}%)
+                                        </span>
+                                      )}
+                                      {Boolean(ra.evidence_tier) && (
+                                        <span
+                                          className="tag"
+                                          style={{
+                                            fontSize: 9.5,
+                                            padding: "1px 5px",
+                                            color:
+                                              ra.evidence_tier === "confirmed_physical_defect"
+                                                ? "#4ade80"
+                                                : ra.evidence_tier === "suspected_physical_defect"
+                                                ? "#fbbf24"
+                                                : "#cbd5e1",
+                                            borderColor:
+                                              ra.evidence_tier === "confirmed_physical_defect"
+                                                ? "#4ade80"
+                                                : ra.evidence_tier === "suspected_physical_defect"
+                                                ? "#fbbf24"
+                                                : "#64748b",
+                                          }}
+                                        >
+                                          {String(ra.evidence_tier).replace(/_/g, " ").toUpperCase()}
                                         </span>
                                       )}
                                       {disagreed && (

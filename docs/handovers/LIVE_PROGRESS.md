@@ -117,3 +117,18 @@
 - **Built & verified archive**: `data/exports/AEGIS_ALL_DATA_AND_INSPECTION_IMAGES.zip` (`845.4 MB`, `13,644` entries, `integrity=OK`, `SHA-256: a2ae313a36e97db2ba0e957a181e0e9cc3dd8fa024ef3e3436218ec8b45d65d3`).
 - **Generated PDFs**: `AEGIS_V6_COMPLETE_PRECISION_RECALL_AND_LOCALISATION_REPORT.pdf` (`31` pp., `25.76 MB`) & `AEGIS_COMPLETE_DATA_ARCHIVE_INVENTORY_REPORT.pdf` (`2` pp., `78.2 KB`).
 - **Retained V3 as default production baseline** pending expanded real defect datasets to reach `FPR ≤ 5%` and exact defect `≥ 90%`.
+
+
+## V6.1 Live-vs-Offline Inference Reconciliation — `2027-01-01T17:55+05:30`
+- **Root Cause Proven Numerically**:
+  1. `services/inspection.py` ran legacy PatchCore (`p55_pcb2_texture_ref`, uncalibrated distance threshold `1.8373`) as the primary live detector, writing PatchCore's `regions`, `region_count`, `anomalous_area_ratio`, `anomaly_score`, `heatmap`, `overlay`, and `mask` directly into the UI (`HIST-01`: `18.8859`, `10` regions; `HIST-05`: `2.1372`, `5` regions).
+  2. `_DefectClassifierCache` hard-coded `pcb_defect_detector_v3.pt` (`T_seg=1.0`, `T_roi=0.85`, `thr=0.5677`) instead of `pcb_defect_detector_v6.pt` (`SHA-256: a0d7d274eb21adddd0b04e00186c8e8b03b76fa203ece0d6e2c9fb6f5b357dbb`, `T_seg=0.80`, `T_roi=0.90`, `thr=0.39`).
+  3. Partial override only swapped `justification["region_assessments"]` when `ood_detected or not spatial.regions`.
+- **Fix Implemented**:
+  - Created single authoritative shared pipeline `backend/src/aegis/engines/unified_pipeline.py` (`aegis_unified_v6_1`) used identically by live FastAPI `POST /api/v1/inspections` and offline evaluation/parity tests.
+  - Added version-aware, mtime/SHA-256 stale-safe `_DefectClassifierCache` + `Settings.supervised_model_version = "v6"` (all V1–V5 checkpoints preserved intact and selectable via `AEGIS_SUPERVISED_MODEL_VERSION`).
+  - Kept legacy PatchCore strictly as supplementary uncalibrated telemetry under `provenance["legacy_patchcore"]`.
+  - Added IoU duplicate-region suppression, 5-tier evidence classification, Stage 3 Bayes cost-optimal triage, and full provenance (`model_version`, 64-char SHA-256, Git commit, calibration, policy, image SHA-256).
+  - Updated `frontend/src/App.tsx` to display calibrated probability percentages and per-region evidence-tier badges.
+- **20-Image Parity Verified**: `backend/tests/test_v6_1_live_offline_parity.py` & `docs/validation/v6_1_reconciliation/v6_1_parity_results.json` — **`20/20 EXACT MATCH`**.
+- **PDF Report**: `docs/validation/v6_1_reconciliation/AEGIS_V6_1_LIVE_OFFLINE_INFERENCE_RECONCILIATION_REPORT.pdf` (`2` pages, `892.1 KB`).

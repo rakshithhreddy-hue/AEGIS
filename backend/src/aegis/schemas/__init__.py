@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExtractorInfoOut(BaseModel):
@@ -52,6 +52,8 @@ class ModelOut(BaseModel):
 
 
 class RegionOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     region_id: int
     x: int
     y: int
@@ -61,6 +63,16 @@ class RegionOut(BaseModel):
     relative_area: float
     peak_score: float
     mean_score: float
+    region_code: str | None = None
+    category_key: str | None = None
+    defect_category: str | None = None
+    short_label: str | None = None
+    evidence_tier: str | None = None
+    detection_confidence: float | None = None
+    classification_confidence: float | None = None
+    affected_area_pct: float | None = None
+    severity: str | None = None
+    color_hex: str | None = None
 
 
 class InspectionOut(BaseModel):

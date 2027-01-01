@@ -40,3 +40,9 @@
 - VisA pixel AUROC jumped `0.7107→0.9673` (AU-PRO `0.3632→0.7254`); `CHAL` FPR `0.800→0.200`, `SEAL` FPR `0.833→0.417`, `V6SEAL` FPR `0.833→0.444`, `HIST` Recall `0.833→1.000` (`0` FN on `HIST`/`SEAL`/`V6SEAL`).
 - Built verified `845.4 MB` (`13,644` entries) complete archive ZIP + offline filterable HTML gallery, 31-page V6 PDF report, and 2-page archive inventory PDF.
 - V3 retained as default production baseline; V4/V5/V6 preserved for comparison.
+
+
+## V6.1 — Live-vs-Offline Inference Reconciliation (`2027-01-01`)
+- Diagnosed and fixed the exact live/offline divergence between legacy PatchCore (`p55_pcb2_texture_ref`, `thr=1.8373`) + hard-coded `v3` cache vs offline `v6` (`a0d7d274eb21adddd0b04e00186c8e8b03b76fa203ece0d6e2c9fb6f5b357dbb`, `T_seg=0.80`, `T_roi=0.90`, `thr=0.39`).
+- Created single authoritative `unified_pipeline.py` (`aegis_unified_v6_1`) shared by live API & offline tests, with 5-tier evidence separation, IoU dedup, Stage 3 Bayes triage, and full provenance.
+- Verified **`20/20 EXACT MATCH`** deterministic CPU parity across historical, CHAL, SEAL, and V6SEAL golden images; generated 2-page `AEGIS_V6_1_LIVE_OFFLINE_INFERENCE_RECONCILIATION_REPORT.pdf`.
